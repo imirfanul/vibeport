@@ -1,0 +1,68 @@
+# VibePort development guide 0.2.0
+
+Use **VibePort-0.2.0.zip** for WordPress installation. Keep the toolkit on your development computer outside the web root. The plugin runs on a single WordPress site. Its default independent mode requires no billing service, Node.js, Composer, WPVibe or Respira credentials.
+
+- **vibeport/** contains the exact source shipped in the installable plugin. See **guide/START-HERE.md** for setup, **guide/FEATURES.md** for the test boundaries and **guide/TOOLS.md** for all 380 declared operations.
+- **companion/** contains the optional Node.js MCP adapter and a staging copy utility.
+- **service/** contains two optional programs for visual regression checks and Stripe-backed subscription licensing. Read **service/README.md** before configuring them.
+- **runtime/** contains the local test suite for Playground and Chromium. **verification/** summarizes the results. The installation archive and its checksum are in **dist/**. The larger multi-plugin WordPress 7.2 environments, databases, licensed products, accounts and private site configurations are excluded.
+
+## Build a fresh WordPress archive
+
+From this directory, run the following command. A rebuilt archive may have different file timestamps and compression.
+
+    zip -r VibePort-0.2.0.zip vibeport -x "*/.DS_Store"
+
+The plugin loads namespaced PHP modules from inc. Its catalog defines the common tool arguments for Studio, the tool runner and MCP. Review snapshots use local non-autoloaded options. Proposals require a local administrator decision. Selecting a WordPress permission group grants the associated tools to existing eligible connections too. Revoke connections you no longer need.
+
+## Repeat the portable suite
+
+Use Linux and Node.js 24. Test fixtures are created on a disposable WordPress 6.5.5 Playground site backed by SQLite. Run these commands from the toolkit folder. Omit the export to verify the source directly.
+
+    cd runtime
+    npm ci --ignore-scripts
+    export VP_ZIP=/absolute/path/to/VibePort-0.2.0.zip
+    VP_PHP=8.1 node tests.mjs
+    VP_PHP=8.3 node tests.mjs
+    npm install --no-save --ignore-scripts playwright@1.62.1 @sparticuz/chromium@143.0.4
+    node layout.cjs
+
+The suite tests both generated project types, the MCP route, a loopback desktop adapter, admin forms and plugin-specific checks. WordPress network calls are blocked. OpenAI responses and selected builder records in Playground are fixtures. The Chromium layout test reads the rendered admin view files created by tests.mjs. It checks phone and desktop widths, form controls, filtering and preview text.
+
+The WordPress 7.2 integration checks ran separately with actual public plugins, including WooCommerce and Elementor. The portable suite does not install or recreate those environments. The MariaDB document tests exercise stored fixtures. Review the distinction between these tests and full native editor coverage before using them in marketing.
+
+## Make an isolated local staging copy
+
+Use Python 3, PHP and a working WP-CLI executable. The utility reads the original WordPress installation, so start with an authorized, trusted single-site copy. Run inside a private development environment with outgoing connectivity restricted. The destination must be a fresh directory outside the source. These commands assume you are in the toolkit root.
+
+    python3 companion/staging/clone.py /absolute/wp /fresh/private/clone --url http://127.0.0.1:8188 --wp /path/to/wp
+    php -S 127.0.0.1:8188 -t /fresh/private/clone companion/staging/router.php
+
+For SQLite, install the official SQLite Database Integration drop-in in the source first. For MySQL or MariaDB, append the following argument to the first command.
+
+    --mysql-config /private/dedicated-staging-wp-config.php
+
+Supply a complete staging wp-config.php pointing to a separate, empty database. Use the same table prefix, unique keys, no source credentials or fixed production URLs, and no absolute paths into the source. Omit WP_HTTP_BLOCK_EXTERNAL, DISABLE_WP_CRON, AUTOMATIC_UPDATER_DISABLED, WP_ENVIRONMENT_TYPE and WP_DEBUG from that config because the utility defines them. Use a database user restricted to the staging database and install the client programs required by WP-CLI for export, import and queries.
+
+The utility rewrites site URLs, clears VibePort options, transients, login session tokens and application passwords, and blocks standard WordPress mail and HTTP calls in the copy. The copy may still contain user data, password hashes, personal uploads, plugin secrets and executable code. Other plugins can use their own network clients. Never expose this server publicly. Inspect your copy, replace sensitive integrations and remove the staging copy and its dedicated database when done. This is a one-way local cloning utility. It has no production synchronization function.
+
+## Manage separate WordPress installations
+
+Use a distinct VibePort token from each destination site. On the controlling site, add a server-side configuration such as the following before WordPress loads.
+
+    define('VIBEPORT_SITES', [
+        'client' => [
+            'url' => 'https://staging.example/wp-json/vibeport/v1/mcp',
+            'token' => getenv('VP_CLIENT_TOKEN'),
+        ],
+    ]);
+
+Start with read access and enable the agency tools. Try team_sites, fleet_status and fleet_read. The controller uses the first 20 configured aliases and accepts up to eight destinations in one proposal. For a write, issue a separate proposal token at the destination and use fleet_propose or fleet_update. Approval on the controller queues requests at the destinations. Review each request on each site. If a request times out, check the destination queue before retrying.
+
+To expose a specific public WordPress ability, assign VIBEPORT_ABILITIES an associative array mapping its registered name to 'read' or 'propose'. Read calls require an ability declared read-only. Check the implementation and its permissions first. Enabling third-party code can have effects outside WordPress.
+
+## Optional provider configuration
+
+Store secrets in your hosting environment. Set the corresponding PHP constants before WordPress loads. Enable the relevant tools in Settings. The plugin accepts VIBEPORT_OPENAI_KEY and VIBEPORT_OPENAI_MODEL for Studio, VIBEPORT_PEXELS_KEY for stock image searches, VIBEPORT_FIGMA_TOKEN for authorized frame retrieval and an optional VIBEPORT_PSI_KEY for PageSpeed. Never include tokens in briefs or source control. Each provider's terms, account permissions and usage limits apply.
+
+This is an independent staging beta under GPL-2.0-or-later. See vibeport/LICENSE.txt. Native coverage is incomplete. Verify backups, access rules, integration compatibility and the specific commercial workflows you intend to offer before launch.

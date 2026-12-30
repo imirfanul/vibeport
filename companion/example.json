@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "vibeport-staging": {
+      "command": "node",
+      "args": ["/absolute/path/to/vibeport.mjs"],
+      "env": {
+        "VIBEPORT_URL": "https://example.com/wp-json/vibeport/v1/mcp"
+      }
+    }
+  }
+}

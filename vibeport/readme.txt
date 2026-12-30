@@ -1,0 +1,38 @@
+=== VibePort — AI Workspace ===
+Requires at least: 6.5
+Requires PHP: 8.1
+Stable tag: 0.2.0
+License: GPLv2 or later
+License URI: https://www.gnu.org/licenses/gpl-2.0.html
+
+Propose and review WordPress edits, design pages, build interactive mini apps and collect feedback on drafts.
+
+== Description ==
+
+An independent beta for staging. Use the local workspace, a compatible MCP assistant or the optional OpenAI integration. Site administrators control permissions and review proposed changes in WordPress. Some changes cannot be undone. Keep a separate backup.
+
+== Installation ==
+
+1. Upload VibePort-0.2.0.zip on an isolated staging site. Activate it as an administrator. Use a single site with HTTPS.
+2. Open VibePort in the admin menu and select Try a sample draft.
+3. Read guide/START-HERE.md, guide/FEATURES.md and guide/TOOLS.md. Start with the minimum permissions you need.
+
+== External services ==
+
+The sample draft, calculator and manual brief editor work locally. Copying a brief to a chat provider shares that text with the provider. A connected assistant receives the output of the tools it calls within its permissions. Guest links expose the snapshot and any associated discussion to anyone who has the link.
+
+Optional direct generation sends the brief, site details, selected content or styles and workspace instructions to the OpenAI Responses API when requested with consent. See https://openai.com/policies/terms-of-use/ and https://openai.com/policies/privacy-policy/
+
+Optional tools can request data about a published URL from Google PageSpeed, search terms from Pexels or file data from Figma. Requests can include server-side credentials for the respective provider. See https://developers.google.com/terms and https://policies.google.com/privacy , https://www.pexels.com/terms-of-service/ and https://www.pexels.com/privacy-policy/ , https://www.figma.com/legal/tos/ and https://www.figma.com/legal/privacy/
+
+Software directory and installation tools use WordPress.org and the WordPress update system. See https://wordpress.org/about/privacy/ . Image import contacts the URL you select. Fleet requests send approved arguments and site-specific tokens to the WordPress sites configured by your operator.
+
+Independent mode is the default. If an operator configures licensing, verification sends a site URL digest and the license credential to that operator's server. Optional checkout and billing use Stripe on that service. See https://stripe.com/legal and https://stripe.com/privacy . Check the operator's additional terms before use.
+
+== Changelog ==
+
+= 0.2.0 =
+Adds a tool runner and Studio workflows, visual editing, builder integrations, design presets, mini apps, guest reviews, site management, commerce and optional agency tools. The feature matrix describes tested paths, limits and missing features.
+
+= 0.1.0 =
+First staging beta with a local review queue, MCP, content editing and project ZIP exports.

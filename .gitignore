@@ -1,0 +1,34 @@
+# Local dependencies and application secrets
+node_modules/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.sqlite*
+*.db
+*.db-shm
+*.db-wal
+*.sql*
+auth.json
+.npmrc
+wp-config*.php
+wp-content/
+wordpress/
+integration/
+private/
+uploads/
+__pycache__/
+*.pyc
+.DS_Store
+# Local captures, Playground and test exports
+/runtime/*.html
+/runtime/*.png
+/runtime/*.zip
+/runtime/*.log
+/service/*.log
+/service/captures/
+/captures/
+*.tar.gz
+*.log
+/verification/*.png
