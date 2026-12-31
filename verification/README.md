@@ -1,4 +1,16 @@
-# VibePort 0.2.0 test summary
+# Release checks
+
+From the repository root, run `python3 verification/check-release.py` on the combined ZIP. The check compares the archive with the shipped directory, validates checksums and metadata and looks for missing license files and documentation. These checks do not establish acceptance by any marketplace.
+
+## Manual release review
+
+- [ ] Confirm the intended marketplace, its current submission rules, support terms and third-party license obligations.
+- [ ] Test supported builders and licensed ACF Pro on representative shared hosts, including interrupted scans and recovery.
+- [ ] Verify opt-in AI and billing with authorized test accounts. Check data disclosures and retention.
+- [ ] Check keyboard accessibility and screen-reader feedback, run a security review and validate a backup restore.
+- [ ] Verify CI on the authorized staging runner and retain the exact tested archive and checksum.
+
+## VibePort 0.2.0 test summary
 
 The checks used disposable local sites. The [portable suite](../runtime/) and the [optional service tests](../service/tests.mjs) are available here. See [DEVELOPMENT.md](../DEVELOPMENT.md) for the steps to run them. The larger integration environments require separate WordPress installations and plugins.
 
@@ -12,3 +24,9 @@ The checks used disposable local sites. The [portable suite](../runtime/) and th
 | External services | OpenAI and Stripe responses were simulated. Live AI account access, checkout and billing remain unverified. |
 
 The [feature matrix](../vibeport/guide/FEATURES.md) describes builder-specific limitations. This is a staging beta. Test backups, upgrades and recovery with the site configuration you intend to support.
+
+## 0.7.0 focused checks
+
+The local native smoke test used PHP 8.4, WordPress 7.2 and MariaDB 11.8.9. It upgraded 0.6.0, checked passing and failing WP-CLI validation, and checked upstream hooks, run comparisons and a blocked result in Chromium at 1280 and 390 pixels. A separate disposable installation loaded the combined ZIP and ACF Free 6.8.13.1. It verified field alias resolution, two levels of registered callbacks and the saved text value. ACF Pro coverage remains open.
+
+Package preflight rejected five intentionally altered copies covering inconsistent PHP requirements, a stale installation link, missing external services disclosure, modified plugin contents and a checksum mismatch.

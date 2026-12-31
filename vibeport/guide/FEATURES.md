@@ -1,5 +1,11 @@
 # VibePort coverage and gaps
 
+## 0.7.0 development preview
+
+- Follow up to four levels of named callback and hook relationships in Impact Lab.
+- Compare two saved regression runs by test identity and see regressions, recoveries and test inventory changes.
+- Start a new scan, evaluate every saved assertion and check the matching release evidence in one validation run from Release Gate or WP-CLI.
+
 ## 0.6.0 development preview
 
 - Diagnostics compares the latest suite against a previous run with the same definitions and highlights failed or inconclusive assertions.

@@ -53,6 +53,16 @@ final class Admin {
                 return $action==='run'?Regression::start($report):Changes::plan($report);
             });
         }
+        $route('/regression/compare','GET',static function($r) {
+            return Validation::compare(is_string($r['before'])?$r['before']:'',is_string($r['after'])?$r['after']:'');
+        });
+        $route('/validation','POST',static fn()=>Validation::start());
+        $route('/validation/step','POST',static function($r) {
+            $p=$r->get_json_params();
+            if (!is_string($p['scan']??null) || (isset($p['run'])&&!is_string($p['run'])))
+                return new \WP_Error('vps_validation','Invalid validation job.',['status'=>400]);
+            return Validation::step($p['scan'],$p['run']??null);
+        });
         $route('/release','GET',static fn()=>Regression::gate());
         $route('/diagnostics','GET',static fn()=>Diagnostics::report());
         $route('/diagnostics/explain','POST',static fn($r)=>Diagnostics::explain((array)$r->get_json_params()));

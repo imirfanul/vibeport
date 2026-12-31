@@ -1,6 +1,6 @@
 # Sentinel — VibePort change intelligence
 
-**One plugin.** Sentinel is included in the VibePort 0.6.0 development preview as a local admin workspace tab. It is not a standalone installable plugin. Use a disposable/staging site with a restorable backup. The existing VibePort connections, Studio, reviews, proposals and licensing are independent of Sentinel.
+**One plugin.** Sentinel is included in the VibePort 0.7.0 development preview as a local admin workspace tab. It is not a standalone installable plugin. Use a disposable/staging site with a restorable backup. The existing VibePort connections, Studio, reviews, proposals and licensing are independent of Sentinel.
 
 ## Start here
 
@@ -150,3 +150,21 @@ Inspect the outgoing summary under **Diagnostics → AI review**. It contains ga
 ### Optional direct explanation
 
 On a local, development or staging installation, configure the existing Studio server-side OpenAI key and model. Use HTTPS or a supported local loopback origin. Review the summary, choose **Ask OpenAI to explain** and confirm a single request. If evidence changes, refresh and review it again. VibePort sends the server-generated summary and a fixed prompt to the Responses API with storage disabled in the request. Provider terms and charges can apply. Output is displayed as plain text for human review. Verify hypotheses before making changes. A connected MCP client cannot invoke this paid action.
+
+## Validate staging (0.7.0)
+
+Configure at least one assertion in Test Studio on an authorized local, development or staging copy. Open **Release Gate → Validate staging**. Keep this screen open while VibePort scans the active source, runs the full saved suite and checks whether the gate refers to this scan and run. The first scan after upgrading rebuilds the parser index. Later scans can reuse unchanged files.
+
+Use **Cancel validation** to stop after the current request. If a browser closes or loses connectivity, inspect Overview and Test Studio for an unfinished scan or suite. Resume or cancel it there, then start a new validation for fresh evidence. Cancellation creates no successful validation. The general gate can still describe a previous completed run. Check its warnings for excluded files and coverage limits.
+
+For unattended local use, run `wp vibeport sentinel staging validate` from the WordPress installation. It writes outcome totals, gate reasons and warnings to standard output and exits nonzero on blocked evidence or errors. This command does not deploy, change the staging environment setting, make a Git comparison or enforce the separate Git policy. Keep using `changes check` when reviewing a specific commit. HTTP assertions may send same-site GET requests. No AI connection is needed.
+
+### Compare completed runs
+
+Open **Test Studio → Compare completed runs** once there are two completed runs. Select the earlier baseline and later result. The ten most recent completed runs are retained. Tests use their saved IDs, even if Git prioritization changed execution order. Removing and recreating an assertion with the same display name produces a removal and an addition. A pass followed by a failure is a regression. A failure followed by a pass is a recovery. Inconclusive results never count as recoveries. Duration differences are observations, not performance guarantees.
+
+### Trace upstream hooks
+
+In **Impact Lab**, choose an identifier type and analyze the literal name. For example, an option write in a global function can be triggered by an action, which is emitted inside a second named callback. The upstream view connects registered callbacks and trigger locations. Select a hook to inspect its own impact. The JSON export includes this local evidence and may contain private paths and identifiers.
+
+Traversal is limited to 100 selector variants, 20 named roots, 60 links and four upstream levels. Repeated callbacks are expanded once. Global functions, literal registrations and indexed emitters are candidates only. Dynamic hooks, class methods, closures, namespaced callbacks, external dependencies and code outside the scan can be missed. A missing trigger cannot establish safety.

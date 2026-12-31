@@ -1,0 +1,116 @@
+<?php
+if (!defined('VPS_DISPOSABLE_TEST')||VPS_DISPOSABLE_TEST!==true) exit;
+require '/wordpress/wp-load.php';
+require_once ABSPATH.'wp-admin/includes/plugin.php';
+use VibePort\Sentinel\{Jobs,Validation,Regression};
+function verify7($ok,$name) {
+    if (!$ok) throw new RuntimeException('FAILED '.$name);
+    echo "PASS $name\n";
+}
+function ok7($v) {
+    if (is_wp_error($v)) throw new RuntimeException($v->get_error_message());
+    return $v;
+}
+function rest7($path,$args=[],$nonce=true) {
+    $read=$path==='regression/compare';
+    $r=new WP_REST_Request($read?'GET':'POST','/vibeport/v1/sentinel/'.$path);
+    if ($nonce) $r->set_header('X-WP-Nonce',wp_create_nonce('wp_rest'));
+    if ($read) $r->set_query_params($args);
+    else {
+        $r->set_header('Content-Type','application/json');
+        $r->set_body(wp_json_encode($args));
+    }
+    return rest_do_request($r);
+}
+function finish7($job) {
+    for ($i=0;$i<300 && $job['phase']!=='complete';$i++) {
+        $job=ok7(Validation::step($job['scan'],$job['run']));
+    }
+    if ($job['phase']!=='complete') throw new RuntimeException('Validation never finished');
+    return $job;
+}
+wp_set_current_user(1);
+ok7(activate_plugin('vibeport/vibeport.php'));
+$dir=WP_CONTENT_DIR.'/mu-plugins';
+if(!is_dir($dir)) mkdir($dir);
+file_put_contents($dir.'/writer.php',<<<'SRC'
+<?php
+function save_hours(){update_option('studio_hours','secret-fixture');do_action('cycle_start');}
+add_action('commit_hours','save_hours');
+function prepare_hours(){do_action('commit_hours');}
+add_action('prepare_hours','prepare_hours');
+SRC);
+file_put_contents($dir.'/dispatch.php',<<<'SRC'
+<?php
+function refresh_hours(){do_action('prepare_hours');}
+add_action('cycle_start','refresh_hours');
+do_action('prepare_hours');
+function ghost(){ $deferred=function(){do_action('commit_hours');}; }
+add_action('ignored','ghost');
+SRC);
+$deep="<?php function deep0(){delete_option('deep_target');}\n";
+for($i=1;$i<=6;$i++){
+    $prev=$i-1;
+    $deep.="add_action('deep$i','deep$prev');function deep$i(){do_action('deep$i');}\n";
+}
+file_put_contents($dir.'/deep.php',$deep);
+verify7(is_wp_error(Validation::start())&&!get_option(Jobs::JOB),'No tests means no scan');
+wp_set_current_user(0);
+verify7(rest7('validation')->get_status()>=400,'Anonymous validation denied');
+wp_set_current_user(1);
+verify7(rest7('validation',[],false)->get_status()>=400,'Nonce required');
+verify7(rest7('validation/step',['scan'=>[]])->get_status()===400,'Malformed step rejected');
+update_option('studio_hours','open');
+$option=['name'=>'Hours','type'=>'option_equals','key'=>'studio_hours','expected'=>'open'];
+ok7(Regression::create($option));
+ok7(Regression::create(['name'=>'Post','type'=>'post_status','post_id'=>1,'status'=>'publish']));
+$cfg=VibePort\config();$cfg['paused']=true;VibePort\put('config',$cfg);
+verify7(is_wp_error(Validation::start()),'Pause prevents validation');
+$cfg['paused']=false;VibePort\put('config',$cfg);
+$job=rest7('validation')->get_data();
+verify7($job['phase']==='scan'&&is_wp_error(Validation::start()),'Cannot replace a running scan');
+$scan=$job['scan'];
+while ($job['phase']==='scan') $job=rest7('validation/step',$job)->get_data();
+verify7($job['phase']==='tests'&&$job['total']===2,'Fresh scan advances to full suite');
+verify7(is_wp_error(Validation::step($scan,wp_generate_uuid4()))&&is_wp_error(Validation::start()),'Wrong run ID and concurrent validation rejected');
+$first=finish7($job);
+verify7($first['gate']['status']==='evidence_passed'&&$first['gate']['scan_id']===$scan&&$first['outcomes']['pass']===2,'Fresh complete passing evidence');
+verify7(is_wp_error(Validation::step($scan,$job['run'])),'Completed job cannot be replayed');
+$graph=ok7(Jobs::impact('option','studio_hours'))['graph'];
+verify7($graph['status']==='ready'&&count($graph['roots'])===1,'Named writer root');
+verify7(max(array_column($graph['edges'],'depth'))===3&&count(array_filter(array_column($graph['edges'],'revisited')))===1,'Cycle stops after three levels');
+verify7(!in_array('ignored',array_column($graph['edges'],'hook'),true),'Nested closure excluded from owner traversal');
+verify7(in_array('mu-plugins/dispatch.php',array_column($graph['edges'],'emitter'),true),'Cross-file emitter location');
+$deep=ok7(Jobs::impact('option','deep_target'))['graph'];
+verify7($deep['limited']&&count($deep['edges'])===4,'Deep chain reports bounded coverage');
+verify7(!ok7(Jobs::impact('option','no_match'))['graph']['roots'],'No synthetic root on missing key');
+$snap=get_option(Jobs::SNAP);$old=$snap;$old['parser']='tokens-3';update_option(Jobs::SNAP,$old,false);
+verify7(Jobs::impact('option','studio_hours')['graph']['status']==='rescan'&&Regression::gate()['status']==='blocked','Parser upgrade requires a new scan');
+update_option(Jobs::SNAP,$snap,false);
+update_option('studio_hours','closed');
+$second=finish7(ok7(Validation::start()));
+verify7($second['gate']['status']==='blocked'&&$second['outcomes']['fail']===1,'Regression blocks fresh validation');
+verify7(Jobs::status()['snapshot']['reused']>0 && Jobs::impact('option','studio_hours')['graph']===$graph,'Incremental scan preserves hook graph');
+$a=$first['gate']['run_id'];$b=$second['gate']['run_id'];
+$pair=['before'=>$a,'after'=>$b];
+$diff=rest7('regression/compare',$pair)->get_data();
+verify7($diff['same_suite']&&!$diff['same_scan']&&$diff['counts']['regressed']===1&&$diff['counts']['unchanged']===1,'Compare regression across scans');
+verify7(!str_contains(wp_json_encode($diff),'studio_hours')&&!str_contains(wp_json_encode($diff),'closed'),'Comparison omits selectors and actual values');
+verify7(rest7('regression/compare',$pair,false)->get_status()>=400,'Comparison nonce required');
+verify7(is_wp_error(Validation::compare($b,$a))&&is_wp_error(Validation::compare($a,$a))&&is_wp_error(Validation::compare('missing',$b)),'Invalid chronology and evicted runs rejected');
+update_option('studio_hours','open');
+$third=finish7(ok7(Validation::start()));
+$c=$third['gate']['run_id'];
+verify7(Validation::compare($b,$c)['counts']['recovered']===1,'Recovery after a fix');
+$history=get_option(Regression::HISTORY);
+$history[0]['results']=array_reverse($history[0]['results']);
+update_option(Regression::HISTORY,$history,false);
+verify7(Validation::compare($b,$c)['counts']['recovered']===1,'Changed execution order preserves test identity');
+ok7(Regression::remove(Regression::status()['tests'][0]['id']));
+ok7(Regression::create($option));
+$fourth=finish7(ok7(Validation::start()));
+$diff=Validation::compare($c,$fourth['gate']['run_id']);
+verify7(!$diff['same_suite']&&$diff['counts']['added']===1&&$diff['counts']['removed']===1,'Recreated test with same name remains distinct');
+$cancel=ok7(Validation::start());ok7(Jobs::cancel($cancel['scan']));
+verify7(is_wp_error(Validation::step($cancel['scan'],null)),'Cancelled scan does not launch tests');
+echo "STAGING VALIDATION PASSED\n";

@@ -132,6 +132,90 @@
     if(!a.available||a.limited||a.json_skipped)checks.append(make('p','vps-warning','Some definition sources were unavailable, excluded or capped. Verify against the live ACF configuration.'));
     if(a.findings.length)checks.append(table(['Finding','Selector','Evidence',''],a.findings.map(f=>[add(make('div'),chip(f.type.replaceAll('_',' '),'warn'),make('p','vps-muted',f.message)),make('code','',f.selector),f.evidence.join(' · '),button('Analyze',()=>openImpact('acf',f.selector),'vps-btn vps-small-btn')])));else checks.append(make('p','vps-muted','No review candidates found in the current coverage.'));main.append(checks);
   }
+  function upstream(main,graph){
+    if(!graph)return;
+    const section=card('Upstream hooks','Start at a write or hook call and follow its registered triggers. These paths show possible execution, including shared callbacks.');
+    if(graph.status!=='ready'){
+      section.append(make('p','vps-warning','Run a fresh source scan to rebuild hook links.'));
+    }else if(!graph.roots.length){
+      section.append(make('p','vps-muted','No named global function could be linked to a write, deletion or hook call for this identifier.'));
+    }else{
+      for(const root of graph.roots){
+        section.append(add(make('div','vps-run-block'),make('strong','',root.owner+'() → '+root.api+'()'),make('code','vps-path',root.file+':'+root.line)));
+      }
+      for(const depth of new Set(graph.edges.map(edge=>edge.depth))){
+        const layer=graph.edges.filter(e=>e.depth===depth);
+        section.append(make('h3','',depth===1?'Direct triggers':'Upstream level '+depth));
+        section.append(table(['Trigger','Hook registration','Callback'],layer.map(e=>[
+          add(make('div'),make('strong','',e.caller?e.caller+'()':e.emitter?'Unresolved owner':'No indexed trigger'),
+            e.emitter?make('code','vps-path',e.emitter+':'+e.emitted_at):null,
+            e.revisited?chip('Already traced','warn'):null),
+          add(make('div'),button(e.hook,()=>openImpact('hook',e.hook),'vps-btn vps-small-btn'),make('code','vps-path',e.registration+':'+e.registered_at)),
+          e.target+'()'
+        ])));
+      }
+      if(!graph.edges.length)section.append(make('p','vps-muted','No matching hook registration in the current index.'));
+      if(graph.limited)section.append(make('p','vps-warning','Traversal reached a limit. Other paths may exist.'));
+    }
+    main.append(section);
+  }
+
+  async function compareRuns(){
+    const serial=++state.request;
+    state.comparison=null;state.error='';render();
+    try{
+      const r=await api('regression/compare','GET',undefined,{before:state.before,after:state.after});
+      if(serial===state.request)state.comparison=r;
+    }catch(e){if(serial===state.request)setErr(e);}
+    if(serial===state.request)render();
+  }
+  function runComparison(main,history){
+    if(history.length<2)return;
+    const section=card('Compare completed runs','Tests are matched by identity across the ten most recent completed runs. A removed and recreated test appears separately.');
+    const labels=runs=>Object.fromEntries(runs.map(r=>[r.id,when(r.finished)+' · '+r.id.slice(0,8)]));
+    if(!history.slice(0,-1).some(r=>r.id===state.after))state.after=history[0].id;
+    const older=history.slice(history.findIndex(r=>r.id===state.after)+1);
+    if(!older.some(r=>r.id===state.before))state.before=older[0].id;
+    const change=(key,id)=>{state.request++;state[key]=id;state.comparison=null;render();};
+    const before=select(state.before,labels(older),id=>change('before',id));
+    const after=select(state.after,labels(history.slice(0,-1)),id=>change('after',id));
+    add(section,add(make('div','vps-form-grid'),labeled('Baseline',before),labeled('Later run',after)),button('Compare runs',compareRuns));
+    const r=state.comparison;
+    if(r&&r.before===state.before&&r.after===state.after){
+      const n=r.counts;
+      add(section,add(make('div','vps-metrics'),metric('Regressed',n.regressed),metric('Recovered',n.recovered),metric('Added',n.added),metric('Removed',n.removed)));
+      if(!r.same_suite)section.append(make('p','vps-warning','Test definitions changed between runs.'));
+      if(!r.same_scan)section.append(make('p','vps-muted','These runs do not share a source snapshot. A new scan alone does not prove the code changed.'));
+      section.append(table(['Test','Before','After','Change','Duration Δ'],r.rows.map(x=>[
+        x.name,x.before||'—',x.after||'—',chip(x.change,x.change==='regressed'||x.change==='inconclusive'?'warn':''),x.ms_delta===null?'—':(x.ms_delta>0?'+':'')+x.ms_delta+' ms'
+      ])));
+    }
+    main.append(section);
+  }
+
+  async function validateStaging(){
+    if(state.validating||state.busy||state.testBusy)return;
+    state.validating=true;state.validation=null;state.stopValidation=false;
+    state.request++;state.error='';state.notice='';state.gate=null;state.testData=null;state.impact=null;render();
+    try{
+      let p=await api('validation','POST');
+      while(p.phase!=='complete'){
+        state.validation=p;render();
+        if(state.stopValidation){
+          await api(p.phase==='scan'?'scan/'+p.scan+'/cancel':'regression/run/'+p.run+'/cancel','POST');
+          state.notice='Validation cancelled. No new release decision was made.';return;
+        }
+        p=await api('validation/step','POST',{scan:p.scan,run:p.run});
+      }
+      state.gate=p.gate;
+      state.notice=p.gate.status==='evidence_passed'?'Fresh scan and full suite passed.':'Validation finished with blockers. Review the evidence below.';
+    }catch(e){setErr(e);}
+    finally{
+      state.validating=false;state.validation=null;state.after=null;state.comparison=null;
+      try{await refresh();if(!state.gate)state.gate=await api('release');}catch(e){setErr(e);}
+      render();
+    }
+  }
   function impact(main) {
     const section=card('Impact Lab','Explore a hypothetical change to a selector. This report never performs the change.');
     const form=make('form','vps-filter');const input=textInput(state.symbol,'e.g. office_hours',v=>state.symbol=v);input.setAttribute('aria-label','Target identifier');
@@ -145,7 +229,8 @@
     for(const note of r.notes)summary.append(make('p','vps-warning',note));
     if(r.fields.length)summary.append(table(['ACF field','Key','Group'],r.fields.map(f=>[f.name,f.key,f.group])));
     summary.append(make('h3','','Recommended next steps'));const ul=make('ol','vps-steps');r.actions.forEach(a=>ul.append(make('li','',a)));summary.append(ul);
-    const download=button('Export report (JSON)',()=>{const data=new Blob([JSON.stringify({target:r.target,kind:r.kind,snapshot:state.status.snapshot?.id,...r},null,2)],{type:'application/json'});const href=URL.createObjectURL(data);const a=make('a');a.href=href;a.download='sentinel-impact.json';a.click();setTimeout(()=>URL.revokeObjectURL(href),1000);});summary.append(download);main.append(summary);
+    const download=button('Export report (JSON)',()=>{const data=new Blob([JSON.stringify({target:r.target,kind:r.kind,snapshot:r.scan_id,...r},null,2)],{type:'application/json'});const href=URL.createObjectURL(data);const a=make('a');a.href=href;a.download='sentinel-impact.json';a.click();setTimeout(()=>URL.revokeObjectURL(href),1000);});summary.append(download);main.append(summary);
+    upstream(main,r.graph);
     if(r.references.length){
       const graph=card('Direct reference map','One node per source file, grouped from the displayed evidence. This is not a runtime call graph.');
       const grouped=new Map();for(const ref of r.references){const item=grouped.get(ref.file)||{count:0,ops:new Set()};item.count++;item.ops.add(ref.operation);grouped.set(ref.file,item);}
@@ -221,7 +306,7 @@
     state.testBusy=true;state.error='';render();try{state.testData=await api('regression/tests/'+id,'DELETE');state.notice='Assertion removed.';}catch(e){setErr(e);}finally{state.testBusy=false;render();}
   }
   async function runTests(start){
-    if(state.testBusy||state.busy)return;state.testBusy=true;state.testStop=false;state.error='';state.notice='';render();
+    if(state.testBusy||state.busy)return;state.after=null;state.comparison=null;state.testBusy=true;state.testStop=false;state.error='';state.notice='';render();
     try{
       if(start)state.testData.job=await api('regression/run','POST');
       while(state.testData.job?.status==='running'&&!state.testStop){state.testData.job=await api('regression/run/'+state.testData.job.id+'/step','POST');render();await wait(120);}
@@ -270,7 +355,7 @@
       if(run.git_head)b.append(make('p','vps-muted','Git '+run.git_head.slice(0,10)+' · '+run.prioritized+' prioritized · full suite'));
       if(run.results.length)b.append(table(['Test','Result','Evidence','Duration'],run.results.map(r=>[r.name,chip(r.status,r.status==='pass'?'':'warn'),r.message,r.ms+' ms'])));results.append(b);
     }
-    main.append(results);
+    main.append(results);runComparison(main,d.history);
   }
   async function loadGate(){const serial=++state.request;state.gate=null;render();try{await refresh();const g=await api('release');if(serial===state.request)state.gate=g;}catch(e){if(serial===state.request)setErr(e);}if(serial===state.request)render();}
   async function downloadManifest(){
@@ -344,11 +429,24 @@
   }
   function release(main){
     const section=card('Release evidence gate','Review the latest completed source scan and regression suite. This gate is advisory and never deploys or modifies production.');
+    if(state.validating){
+      const p=state.validation;
+      const progress=make('progress','vps-progress');
+      progress.setAttribute('aria-label','Validation progress');
+      if(p){progress.max=Math.max(1,p.total);progress.value=p.processed;}
+      const stop=button(state.stopValidation?'Stopping…':'Cancel validation',()=>{state.stopValidation=true;render();});
+      stop.disabled=state.stopValidation;
+      add(section,make('p','',p?(p.phase==='scan'?'Scanning files':'Running tests')+' · '+p.processed+' / '+p.total:'Starting validation…'),progress,stop);
+      main.append(section);return;
+    }
     const g=state.gate;if(!g){section.append(make('p','vps-muted','Evaluating evidence…'));main.append(section);return;}
     add(section,add(make('div','vps-metrics'),metric('Gate status',g.status==='evidence_passed'?'Evidence passed':'Blocked'),metric('Configured tests',g.tests),metric('Evaluated',g.evaluated),metric('Source index',g.scan_id?'Present':'Missing')));
     if(g.reasons.length){section.append(make('h3','','Blocking checks'));for(const reason of g.reasons)section.append(make('p','vps-warning',reason));}
     for(const w of g.warnings)section.append(make('p','vps-muted',w));
-    add(section,add(make('div','vps-actions'),button('Refresh evidence',loadGate,'vps-btn primary'),button('Explain results',()=>go('diagnostics')),button('Open Test Studio',()=>go('regression')),button('Open source scans',()=>go('overview'))));main.append(section);
+    const validate=button('Validate staging',validateStaging,'vps-btn primary');
+    validate.disabled=!g.can_validate||state.busy||state.testBusy||state.changeBusy;
+    section.append(make('p','vps-muted','Validation starts a fresh scan and runs every saved assertion. Keep this tab open until it finishes.'));
+    add(section,add(make('div','vps-actions'),validate,button('Refresh evidence',loadGate),button('Explain results',()=>go('diagnostics')),button('Open Test Studio',()=>go('regression')),button('Open source scans',()=>go('overview'))));main.append(section);
     const details=make('details','vps-card');
     const brief=make('textarea','vps-input');brief.readOnly=true;brief.rows=8;brief.value=g.brief;
     brief.setAttribute('aria-label','Release summary');
@@ -432,7 +530,7 @@
     const layout=make('div','vps-layout');const sidebar=make('aside','vps-sidebar');
     add(sidebar,add(make('div','vps-brand'),make('div','vps-mark','S'),add(make('div'),make('strong','','Sentinel'),make('div','vps-brand-sub','VibePort module'))));
     const nav=make('nav','vps-nav');nav.setAttribute('aria-label','Sentinel navigation');
-    for(const [id,label] of Object.entries({overview:'Overview',references:'References',acf:'ACF Intelligence',impact:'Impact Lab',runtime:'Runtime Monitor',regression:'Test Studio',release:'Release Gate',diagnostics:'Diagnostics'})){const b=button(label,()=>go(id),'vps-nav-btn'+(state.tab===id?' active':''));if(state.tab===id)b.setAttribute('aria-current','page');nav.append(b);}
+    for(const [id,label] of Object.entries({overview:'Overview',references:'References',acf:'ACF Intelligence',impact:'Impact Lab',runtime:'Runtime Monitor',regression:'Test Studio',release:'Release Gate',diagnostics:'Diagnostics'})){const b=button(label,()=>go(id),'vps-nav-btn'+(state.tab===id?' active':''));if(state.tab===id)b.setAttribute('aria-current','page');b.disabled=!!state.validating;nav.append(b);}
     add(sidebar,nav,make('div','vps-version','Module preview · v'+VPS_CONFIG.version));
     const main=make('main','vps-main');const heading={overview:'Overview',references:'Reference inventory',acf:'ACF intelligence',impact:'Impact Lab',runtime:'Runtime Monitor',regression:'Test Studio',release:'Release Gate',diagnostics:'Diagnostics'}[state.tab];
     add(main,add(make('header','vps-header'),add(make('div'),make('div','vps-kicker','Change intelligence'),make('h1','',heading)),chip('Local analysis')));
