@@ -54,6 +54,8 @@ final class Admin {
             });
         }
         $route('/release','GET',static fn()=>Regression::gate());
+        $route('/diagnostics','GET',static fn()=>Diagnostics::report());
+        $route('/diagnostics/explain','POST',static fn($r)=>Diagnostics::explain((array)$r->get_json_params()));
         $route('/manifest','GET',static fn()=>Manifest::export());
         $route('/manifest/compare','POST',static function($r) {
             if (strlen($r->get_body())>Manifest::MAX_BYTES+1000) return new \WP_Error('vps_manifest','Manifest exceeds upload limit.',['status'=>400]);

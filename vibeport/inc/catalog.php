@@ -6,6 +6,7 @@ defined('ABSPATH') || exit;
 function specs(){
     return extensions()+editor_tools()+[
       'site_context'=>['Site','Inspect the current site, theme, active integrations, design notes and permissions. Start here.',''],
+      'sentinel_diagnostics'=>['Sentinel','Read redacted release status, test trends, possible writer and hook counts, and suggested next checks. Distinguish evidence from hypotheses. Does not run tests, call AI or change the site.',''],
       'health_summary'=>['Site','Check HTTPS, active theme, caching, WordPress debug flags and available update counts.',''],
       'plugin_inventory'=>['Site','List installed plugins, their versions and activation status.',''],
       'theme_inventory'=>['Site','List installed themes and their active state.',''],
@@ -63,14 +64,15 @@ function specs(){
     ];
 }
 function is_write_tool($name){if(isset(extensions()[$name]))return extensions()[$name][4];return in_array($name,['copy_draft','publish_draft','edit_media','set_post_terms','block_theme','shortcode_plugin','new_draft','edit_content','replace_text','edit_block','edit_builder','restore_revision','edit_field','featured_image','edit_product','edit_term','edit_menu_item','moderate_comment','site_setting','site_css','code_review'],true);}
-function available_specs($write){
+function available_specs($write,$connection=null){
     $spec=specs();$cfg=config();$license=licensing_enabled()?subscription_status():null;
+    if (!sentinel_access($connection)) unset($spec['sentinel_diagnostics']);
     foreach($spec as $name=>$item){
         if(!license_permits($name,$license)||(isset($item[3])&&!extension_allowed($name,$cfg))||(!$cfg['private']&&in_array($name,['publish_draft','revisions','get_revision','restore_revision'],true))||(!$write&&is_write_tool($name))||($item[0]==='Store'&&(!$cfg['woo']||!function_exists('wc_get_product')))||(!$cfg['files']&&in_array($name,['theme_files','search_theme','read_theme_asset'],true))||(!function_exists('wp_get_abilities')&&in_array($name,['list_abilities','ability_schema'],true)))unset($spec[$name]);
     }return $spec;
 }
-function tools($write=true){
-    $list=[];foreach(available_specs($write) as $name=>[$group,$desc,$args]){
+function tools($write=true,$connection=null){
+    $list=[];foreach(available_specs($write,$connection) as $name=>[$group,$desc,$args]){
         $edit=is_write_tool($name);$properties=[];$required=[];
         if($edit)$args.=' reason?';
         foreach(array_filter(explode(' ',$args)) as $arg){
@@ -157,13 +159,17 @@ function read_query($name,$a){
     }
     return editor_read($name,$a);
 }
-function run_tool($name,$args,$write,$source){
-    require_admin();$tool=tools($write)[$name]??null;ensure($tool,'This tool is disabled, unknown or requires proposal access.');
+function run_tool($name,$args,$write,$source,$connection=null){
+    require_admin();$tool=tools($write,$connection)[$name]??null;ensure($tool,'This tool is disabled, unknown or requires proposal access.');
     ensure(is_array($args),'Expected a tool argument object.');$schema=$tool['inputSchema'];
     foreach($schema['required'] as $field)ensure(array_key_exists($field,$args),'Missing field '.$field);
     foreach($args as $key=>$value){
         $p=$schema['properties']->$key??null;ensure($p,'Unexpected field.');
         if($p['type']==='integer')num($args,$key,$p['minimum']);else ensure(is_string($value),'Text required for '.$key.'.');
+    }
+    if ($name==='sentinel_diagnostics') {
+        ensure(sentinel_access($connection));
+        return Sentinel\Diagnostics::report()['summary'];
     }
     $response=isset(extensions()[$name])?extension_call($name,$args,$source):(is_write_tool($name)?stage($name,$args,$source):read_query($name,$args));
     ensure(strlen(json($response))<600000,'Result too large. Choose a smaller item or request its outline.');

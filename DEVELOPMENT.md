@@ -98,3 +98,17 @@ VP_PHP=8.3 node sentinel-changes-tests.mjs
 The fixture creates a temporary Git repository and compares committed PHP bytes with a disposable WordPress index. It exercises REST authorization, prioritization, a simulated ACF definition, rejected paths, mismatches and policy exit codes. The PHP fixture captures registered CLI callbacks. Set VP_SUMMARY to a private file path for the passing fixture summary. Repeat the runtime, scanner and workspace commands above. The upgrade runner now starts from the 0.4.0 ZIP.
 
 Additional local smoke test for this milestone used native PHP 8.4, WP-CLI 3.0.1 and MariaDB 11.8.9 with an isolated WordPress install. Two assertions were configured, one for a changed MU plugin option and one for an unrelated post status. The CLI verified the committed blob and both results. On a full WordPress 7.2 core checkout, Chromium loaded Release Gate, uploaded the report, checked viewport widths of 1280 and 390 pixels and ran the prioritized suite. This manual test requires a separate disposable site. The GitHub Actions staging workflow needs an isolated runner and is supplied as a template only.
+
+## 0.6.0 diagnostics and packaging
+
+Run the following after installing runtime dependencies. Also repeat the existing scanner, changes, runtime, production guard and workspace suites on each supported PHP runtime.
+
+```sh
+(cd runtime && VP_PHP=8.1 node sentinel-diagnostics-tests.mjs)
+(cd runtime && VP_PHP=8.3 node sentinel-diagnostics-tests.mjs)
+(cd runtime && VP_PHP=8.3 node sentinel-upgrade-tests.mjs)
+python3 verification/check-release.py
+(cd runtime && VP_ZIP=../dist/VibePort-0.6.0.zip node tests.mjs)
+```
+
+The upgrade runner starts from the 0.5.0 archive, checks review and index preservation and exercises the first rescan with callback metadata. Diagnostics QA uses a real WordPress request to write a fixture option, two authenticated MCP clients and administrative form submissions. Provider responses and errors are intercepted locally. No live API key is needed. The native PHP 8.4/MariaDB smoke test upgraded a temporary 0.5.0 installation, reproduced a failed assertion and checked Diagnostics and summary redaction in Chromium at 1280 and 390 pixels.

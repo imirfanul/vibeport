@@ -10,8 +10,14 @@ VibePort is **one WordPress plugin**. This roadmap describes Sentinel modules in
 | Runtime intelligence & change history | Initial implementation complete | Opt-in selected hook entries, option/post-meta actions, bounded history and best-effort origin; full profiling, raw SQL and broader metadata remain |
 | Regression studio | Initial implementation complete | HTTP status/text, post status and scalar assertions, run history, pause/resume; browser, form and WooCommerce tests remain |
 | Deployment intelligence | Initial implementation complete | Git blob verification, prioritized full suites, CLI policies and staging workflow template. Hosted workflow execution, environment pairing and live deployment orchestration remain |
-| AI/MCP intelligence | Started | Local release summary for manual review. Explicit MCP permission and interactive diagnostics remain |
-| Commercial hardening | Pending | Broader MySQL/MariaDB matrix, licensed ACF Pro, shared-host browser QA, security review, pricing and marketplace submission |
+| AI/MCP intelligence | Initial implementation complete | Local findings, per-client MCP summary and optional OpenAI explanations. Broader AI quality evaluation remains |
+| Commercial hardening | Started | Broader MySQL/MariaDB matrix, licensed ACF Pro, shared-host browser QA, security review, pricing and marketplace submission |
+
+## 0.6.0 implementation progress
+
+- Review a previously passing test, possible writes and named global hook callbacks alongside observed same-key events.
+- Grant or revoke read-only diagnostics per MCP client. An optional direct explanation requires a fresh report and separate confirmation.
+- Verify plugin metadata, archive layout, source parity and checksum using `python3 verification/check-release.py`. This is the first release packaging check for commercial hardening.
 
 ## 0.5.0 implementation progress
 
@@ -22,11 +28,11 @@ VibePort is **one WordPress plugin**. This roadmap describes Sentinel modules in
 
 ## Next engineering phase
 
-- Add explicit read-only AI/MCP permission for redacted release summaries. Keep raw source and captured values out of the tool response.
+- Test provider output quality, permissions and compatibility on additional staging installations.
 - Extend the dependency map to indirect calls and improve test selection using previous scan evidence.
 - Validate the private staging workflow with authorized infrastructure and real ACF Pro fixtures.
 - Design authenticated environment pairing and explicit release approvals.
 
 ## Release status
 
-0.5.0 remains a development preview for disposable or authorized staging sites. Marketplace validation remains pending.
+0.6.0 remains a development preview for disposable or authorized staging sites. Marketplace validation remains pending.

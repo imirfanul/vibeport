@@ -1,7 +1,7 @@
 === VibePort — AI Workspace ===
 Requires at least: 6.5
 Requires PHP: 8.1
-Stable tag: 0.5.0
+Stable tag: 0.6.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -13,13 +13,15 @@ An independent beta for staging. Use the local workspace, a compatible MCP assis
 
 == Installation ==
 
-1. Upload VibePort-0.5.0.zip on an isolated staging site. Activate it as an administrator. Use a single site with HTTPS.
+1. Upload VibePort-0.6.0.zip on an isolated staging site. Activate it as an administrator. Use a single site with HTTPS.
 2. Open VibePort in the admin menu and select Try a sample draft.
 3. Read guide/START-HERE.md, guide/FEATURES.md, guide/TOOLS.md and guide/SENTINEL.md. Start with the minimum permissions you need.
 
 == External services ==
 
 The sample draft, calculator and manual brief editor work locally. Copying a brief to a chat provider shares that text with the provider. A connected assistant receives the output of the tools it calls within its permissions. Guest links expose the snapshot and any associated discussion to anyone who has the link.
+
+Sentinel Diagnostics can send a redacted report and a fixed review prompt to the OpenAI Responses API after administrator confirmation. This requires configured Studio credentials on an eligible non-production site. API charges may apply. Separately, a client with an explicit Sentinel grant can read the redacted report.
 
 Optional direct generation sends the brief, site details, selected content or styles and workspace instructions to the OpenAI Responses API when requested with consent. See https://openai.com/policies/terms-of-use/ and https://openai.com/policies/privacy-policy/
 
@@ -35,6 +37,11 @@ Sentinel is local to the existing VibePort admin workspace. It indexes supported
 Runtime Monitor is disabled by default and can observe selected hooks and option/post-meta write events for the initiating administrator on local, development or staging sites. Regression Studio runs local assertions in batches; the release gate evaluates evidence and never deploys. The optional metadata manifest can compare two authorized source snapshots without modifying either site.
 
 == Changelog ==
+
+= 0.6.0 development preview =
+* Relate failed checks to possible write paths, hook registrations and observed key events.
+* Add per-connection MCP diagnostics and optional, confirmed OpenAI explanations.
+* Rebuild the callback index on the first scan after upgrading.
 
 = 0.5.0 development preview =
 * Compare committed PHP changes with the active source index and prioritize related regression tests.

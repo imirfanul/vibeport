@@ -4,14 +4,15 @@ defined('ABSPATH') || exit;
 
 final class Store {
     public static function table(): string { global $wpdb; return $wpdb->prefix.'vbp1_sentinel_refs'; }
-    public const SCHEMA=2;
+    public const SCHEMA=3;
     public static function fileTable(): string { global $wpdb; return $wpdb->prefix.'vbp1_sentinel_files'; }
     public static function ensureSchema(): void {
         if ((int)get_option('vbp1_sentinel_schema',0)===self::SCHEMA) return;
         self::install();
         global $wpdb;
         foreach ([self::table(),self::fileTable()] as $table) {
-            $wpdb->get_var("SELECT 1 FROM $table LIMIT 1");
+            $column=$table===self::table()?'callback_name':'content_hash';
+            $wpdb->get_var("SELECT $column FROM $table LIMIT 1");
             if ($wpdb->last_error) throw new \RuntimeException('Sentinel database index could not be created.');
         }
         update_option('vbp1_sentinel_schema',self::SCHEMA,false);
@@ -32,9 +33,11 @@ final class Store {
             file_hash char(64) NOT NULL,
             line int unsigned NOT NULL,
             confidence varchar(16) NOT NULL,
+            callback_name varchar(160) NOT NULL DEFAULT '',
             PRIMARY KEY  (id),
             KEY scan_kind (scan_id,kind),
             KEY scan_symbol (scan_id,kind,symbol_hash),
+            KEY scan_callback (scan_id,callback_name),
             KEY scan_file (scan_id,file_hash)
         ) $charset;");
         $files=self::fileTable();
@@ -54,10 +57,10 @@ final class Store {
         foreach (array_chunk($refs, 100) as $chunk) {
             $placeholders=[]; $values=[];
             foreach ($chunk as $r) {
-                $placeholders[]='(%s,%s,%s,%s,%s,%s,%s,%s,%d,%s)';
-                array_push($values,$id,$r['kind'],$r['symbol'],hash('sha256',$r['symbol']),$r['operation'],$r['api'],$r['file'],hash('sha256',$r['file']),$r['line'],$r['confidence']);
+                $placeholders[]='(%s,%s,%s,%s,%s,%s,%s,%s,%d,%s,%s)';
+                array_push($values,$id,$r['kind'],$r['symbol'],hash('sha256',$r['symbol']),$r['operation'],$r['api'],$r['file'],hash('sha256',$r['file']),$r['line'],$r['confidence'],$r['callback']??'');
             }
-            $q='INSERT INTO '.self::table().' (scan_id,kind,symbol,symbol_hash,operation,api,file,file_hash,line,confidence) VALUES '.implode(',',$placeholders);
+            $q='INSERT INTO '.self::table().' (scan_id,kind,symbol,symbol_hash,operation,api,file,file_hash,line,confidence,callback_name) VALUES '.implode(',',$placeholders);
             if ($wpdb->query($wpdb->prepare($q,$values)) === false) throw new \RuntimeException('Unable to write reference index.');
         }
     }
@@ -80,7 +83,7 @@ final class Store {
     }
     public static function reuse(string $from,string $to,string $label,int $expected): void {
         global $wpdb; $table=self::table();
-        $q="INSERT INTO $table (scan_id,kind,symbol,symbol_hash,operation,api,file,file_hash,line,confidence) SELECT %s,kind,symbol,symbol_hash,operation,api,file,file_hash,line,confidence FROM $table WHERE scan_id=%s AND file_hash=%s";
+        $q="INSERT INTO $table (scan_id,kind,symbol,symbol_hash,operation,api,file,file_hash,line,confidence,callback_name) SELECT %s,kind,symbol,symbol_hash,operation,api,file,file_hash,line,confidence,callback_name FROM $table WHERE scan_id=%s AND file_hash=%s";
         $n=$wpdb->query($wpdb->prepare($q,$to,$from,hash('sha256',$label)));
         if ($n===false || $n!==$expected) throw new \RuntimeException('Cached index does not match its manifest.');
     }

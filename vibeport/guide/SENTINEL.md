@@ -1,6 +1,6 @@
 # Sentinel — VibePort change intelligence
 
-**One plugin.** Sentinel is included in the VibePort 0.5.0 development preview as a local admin workspace tab. It is not a standalone installable plugin. Use a disposable/staging site with a restorable backup. The existing VibePort connections, Studio, reviews, proposals and licensing are independent of Sentinel.
+**One plugin.** Sentinel is included in the VibePort 0.6.0 development preview as a local admin workspace tab. It is not a standalone installable plugin. Use a disposable/staging site with a restorable backup. The existing VibePort connections, Studio, reviews, proposals and licensing are independent of Sentinel.
 
 ## Start here
 
@@ -54,7 +54,7 @@ Up to 3,000 PHP files, 512 KiB per source file, 40,000 references per scan, 2,00
 
 The development preview has automated scanner and ACF-audit unit fixtures, fresh WordPress/SQLite integration checks with mocked ACF APIs (including unchanged/changed/new/removed file behavior), and actual WordPress admin page/asset checks. Full licensed ACF Pro, native MySQL/MariaDB, browser interaction, shared hosting performance, security assessment and marketplace release checks remain required.
 
-Next: robust AST/symbol ownership and transitive graph traversal; richer real ACF adapters and confidence tests; real-world browser and checkout regression tests, Git-level change impact and explicit opt-in MCP integration with separate data-scope controls.
+Next: robust AST/symbol ownership and transitive graph traversal; richer real ACF adapters and confidence tests; real-world browser and checkout regression tests, broader dependency mapping and hosting validation.
 
 ## Runtime Monitor (0.4.0)
 
@@ -130,4 +130,23 @@ An opt-in workflow is in `companion/sentinel/staging-check.yml`. Copy it into `.
 
 ### Optional AI review
 
-Open **Release summary for AI review** under Release Gate to inspect or copy a short brief containing result counts, blockers and coverage warnings. It omits source paths, commit IDs, test names and actual values. Refresh evidence before copying. No external call is made. Sharing the copied text with a provider is a separate choice. This preview does not grant MCP clients access to Sentinel.
+Open **Release summary for AI review** under Release Gate to inspect or copy a short brief containing result counts, blockers and coverage warnings. It omits source paths, commit IDs, test names and actual values. Refresh evidence before copying. No external call is made. Sharing the copied text with a provider is a separate choice. MCP summary sharing requires a separate per-client permission.
+
+## Diagnostics (0.6.0)
+
+1. After upgrading, complete a new source scan. The first scan adds callback metadata and rebuilds the index even in incremental mode. Existing test definitions and prior completed results are retained.
+2. Run the full suite in Test Studio. Open **Sentinel → Diagnostics** or **Release Gate → Explain results**. Diagnostics compares the latest completed suite to the previous run with the same definitions. A changed scan, edited suite, ongoing job or evidence older than an hour limits the analysis. Refresh after rescanning and retesting.
+3. Inspect the line references. For example, a failed hours assertion may show a save callback writing the option, where that callback was registered, and a possible trigger in a second file. A reference is a candidate. It cannot establish which code ran. Runtime Monitor can separately show writes to the same selected key recorded between scan completion and the end of the suite. These events may belong to a different post. No retroactive history is collected.
+4. Review each suggested check on a staging copy. The diagnostics feature cannot edit source, repair data, rerun checks or deploy.
+
+Lookup covers the first eight failed or inconclusive option and post-meta assertions, up to eight write/delete sites each and three hook links per site. ACF associations use candidate field names and keys. Hook tracing covers basic global named functions registered through literal add_action/add_filter calls. Class methods, namespaces, nested callbacks, dynamic dispatch, database writes outside recognized APIs and full transitive graphs remain incomplete. Missing references or events do not guarantee safety.
+
+### Connect an assistant
+
+Open **VibePort → Connections → Registered clients** and select **Allow Sentinel access** for a connection you own. Refresh that client's tool list. Ask it to call `sentinel_diagnostics` and distinguish confirmed results from possible causes. The tool has no arguments. Granting proposal privileges alone never enables it. Select **Disable Sentinel access** to revoke the grant immediately. Removing the connection also removes the grant.
+
+Inspect the outgoing summary under **Diagnostics → AI review**. It contains gate state, evidence freshness, result and warning counts, failure categories, test positions, trends, possible writer and hook counts, same-key event counts and fixed suggested checks. File and function names, test names, identifiers, actual values, raw results and trace payloads stay local to this feature. Other VibePort tools have separate permissions.
+
+### Optional direct explanation
+
+On a local, development or staging installation, configure the existing Studio server-side OpenAI key and model. Use HTTPS or a supported local loopback origin. Review the summary, choose **Ask OpenAI to explain** and confirm a single request. If evidence changes, refresh and review it again. VibePort sends the server-generated summary and a fixed prompt to the Responses API with storage disabled in the request. Provider terms and charges can apply. Output is displayed as plain text for human review. Verify hypotheses before making changes. A connected MCP client cannot invoke this paid action.

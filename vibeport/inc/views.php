@@ -228,9 +228,16 @@ function connections_view($r){
         </section>
     </div>
     <section class="vp-card"><h2>Registered clients</h2>
+    <p>Sentinel access shares release status, test categories, result counts and suggested checks. Source paths, names, values and traces stay local. Refresh the client tool list after changing access.</p>
         <?php $keys=opt('connections');if(!$keys)echo '<p>No connections have been created yet.</p>';
         foreach($keys as $key=>$k){
             echo '<div class="vp-row"><span><strong>'.h($k['label']).'</strong> · '.($k['write']?'Proposals':'Read only').'<small>'.($k['expires']<=time()?'Expired':'Expires').' '.h(local_time($k['expires'])).' · User #'.(int)$k['user'].'</small></span>';
+            if ((int)$k['user']===uid() && $k['expires']>time()) {
+                $granted=(bool)opt('sentinel_grant_'.$key,false);
+                form_start('sentinel_access','',$granted?'':'Share redacted Sentinel diagnostics with this client?');
+                hidden('key',$key);hidden('grant',$granted?'0':'1');
+                btn($granted?'Disable Sentinel access':'Allow Sentinel access','soft');echo '</form>';
+            }
             form_start('revoke','','Revoke this client’s token now?');hidden('key',$key);btn('Revoke','danger');echo '</form></div>';
         }?>
     </section>

@@ -1,10 +1,18 @@
-# VibePort 0.2.0 tool reference
+# VibePort 0.6.0 tool reference
 
-The plugin declares 380 operations across 25 groups. This count includes separate list, read and write operations for the same resource. The installed tools depend on settings, plugins, license mode, site permissions and the connection. **VibePort → Tools** shows the catalog available on your site.
+The plugin declares 381 operations across 26 groups. This count includes separate list, read and write operations for the same resource. The installed tools depend on settings, plugins, license mode, site permissions and the connection. **VibePort → Tools** shows the catalog available on your site.
 
 An argument ending in ? is optional. Every proposal accepts an optional reason. For JSON fields, use the examples in the guide and follow the field hints in **Run tool**. Client developers should use the live tools/list schemas for types and required fields. A proposal creates a local review. Some proposals produce files for download or code notes for inspection. Read operations can make external requests when configured.
 
 This index describes the code. It is separate from the test coverage in FEATURES.md.
+
+## Sentinel (1)
+
+| Tool | Mode | Arguments | Purpose |
+| --- | --- | --- | --- |
+| `sentinel_diagnostics` | Read | — | Return redacted release evidence, failed assertion categories, changes from the previous comparable run, counts and suggested checks. Requires the connection owner's explicit grant on that client. |
+
+The local Run tool, WebMCP and default tool catalog omit this connection-specific tool. Refresh the remote tool list after a grant. Local test details, file paths and runtime trace records remain in WordPress.
 
 ## ACF (17)
 
