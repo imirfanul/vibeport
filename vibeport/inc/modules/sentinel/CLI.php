@@ -56,3 +56,48 @@ defined('ABSPATH') || exit;
     if(is_wp_error($r))\WP_CLI::error($r->get_error_message());
     \WP_CLI::line(wp_json_encode($r,JSON_PRETTY_PRINT));
 });
+
+// Only a local JSON report crosses the boundary between the Git checkout and WordPress.
+$readChanges=static function(array $assoc): array {
+    $path=$assoc['file']??'';
+    if (!is_string($path)||!stream_is_local($path)||!is_file($path)||!is_readable($path))
+        \WP_CLI::error('Provide a readable local Git report with --file=/path/to/changes.json.');
+    $raw=file_get_contents($path,false,null,0,Changes::MAX_BYTES+1);
+    if (!is_string($raw)||strlen($raw)>Changes::MAX_BYTES) \WP_CLI::error('Cannot read Git report within 256 KiB.');
+    $input=json_decode($raw,true,8);
+    if (!is_array($input)) \WP_CLI::error('Invalid Git report JSON.');
+    return $input;
+};
+\WP_CLI::add_command('vibeport sentinel changes plan',static function($args,$assoc)use($readChanges) {
+    $plan=Changes::plan($readChanges($assoc));
+    if (is_wp_error($plan)) \WP_CLI::error($plan->get_error_message());
+    \WP_CLI::line(wp_json_encode($plan,JSON_PRETTY_PRINT));
+});
+\WP_CLI::add_command('vibeport sentinel changes check',static function($args,$assoc)use($readChanges) {
+    $policy=$assoc['policy']??'standard';
+    $min=filter_var($assoc['min-tests']??1,FILTER_VALIDATE_INT,['options'=>['min_range'=>1,'max_range'=>Regression::MAX_TESTS]]);
+    if (!in_array($policy,['standard','strict'],true)||$min===false)
+        \WP_CLI::error('Use --policy=standard or --policy=strict and --min-tests=1..30.');
+    $input=$readChanges($assoc);
+    $job=Regression::start($input);
+    if (is_wp_error($job)) \WP_CLI::error($job->get_error_message());
+    while ($job['status']==='running') {
+        $job=Regression::step($job['id']);
+        if (is_wp_error($job)) \WP_CLI::error($job->get_error_message());
+    }
+    $plan=Changes::plan($input);
+    if (is_wp_error($plan)) \WP_CLI::error($plan->get_error_message());
+    $gate=Regression::gate();
+    $reasons=$gate['reasons'];
+    if ($job['status']!=='complete'||$job['id']!==$gate['run_id']||$job['scan_id']!==$plan['scan_id'])
+        $reasons[]='Evidence changed or the run did not complete.';
+    if ($gate['evaluated']<$min) $reasons[]='Minimum test count was not reached.';
+    if ($policy==='strict' && $plan['warnings']) $reasons[]='Strict policy requires resolution of every change warning.';
+    $out=['status'=>$reasons?'blocked':'evidence_passed','policy'=>$policy,'min_tests'=>$min,
+        'base'=>$plan['base'],'head'=>$plan['head'],'summary'=>$plan['summary'],
+        'results'=>array_count_values(array_column($job['results'],'status')),
+        'reasons'=>$reasons,'warnings'=>array_values(array_unique(array_merge($plan['warnings'],$gate['warnings'])))];
+    \WP_CLI::line(wp_json_encode($out,JSON_PRETTY_PRINT));
+    if ($reasons) \WP_CLI::halt(1);
+});
+unset($readChanges);

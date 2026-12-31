@@ -85,3 +85,16 @@ node --check ../vibeport/assets/sentinel/admin.js
 ```
 
 The runtime fixture uses an actual anonymous/admin request to a disposable WordPress instance. All public-page HTTP assertions use an injected response fixture; no external traffic. Upgrade QA starts with the committed 0.3.0 distribution and verifies existing records remain after loading 0.4.0. Do not copy test fixtures into a live WordPress document root.
+
+## 0.5.0 Git impact and release policy QA
+
+From runtime/ with the locked dependencies installed, Git and Python 3.9+ available, run the following commands.
+
+```sh
+VP_PHP=8.1 node sentinel-changes-tests.mjs
+VP_PHP=8.3 node sentinel-changes-tests.mjs
+```
+
+The fixture creates a temporary Git repository and compares committed PHP bytes with a disposable WordPress index. It exercises REST authorization, prioritization, a simulated ACF definition, rejected paths, mismatches and policy exit codes. The PHP fixture captures registered CLI callbacks. Set VP_SUMMARY to a private file path for the passing fixture summary. Repeat the runtime, scanner and workspace commands above. The upgrade runner now starts from the 0.4.0 ZIP.
+
+Additional local smoke test for this milestone used native PHP 8.4, WP-CLI 3.0.1 and MariaDB 11.8.9 with an isolated WordPress install. Two assertions were configured, one for a changed MU plugin option and one for an unrelated post status. The CLI verified the committed blob and both results. On a full WordPress 7.2 core checkout, Chromium loaded Release Gate, uploaded the report, checked viewport widths of 1280 and 390 pixels and ran the prioritized suite. This manual test requires a separate disposable site. The GitHub Actions staging workflow needs an isolated runner and is supplied as a template only.

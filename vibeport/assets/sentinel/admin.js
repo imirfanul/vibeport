@@ -267,6 +267,7 @@
     if(!runs.length)results.append(make('p','vps-muted','No completed runs yet.'));
     for(const run of runs.slice(0,5)){
       const b=make('div','vps-run-block');const statuses=run.results.reduce((m,x)=>(m[x.status]=(m[x.status]||0)+1,m),{});add(b,add(make('div','vps-run-head'),make('strong','',when(run.finished||run.created)+' · '+run.status),chip((statuses.pass||0)+' passed · '+(statuses.fail||0)+' failed · '+(statuses.inconclusive||0)+' inconclusive',(statuses.fail||statuses.inconclusive)?'warn':'')));
+      if(run.git_head)b.append(make('p','vps-muted','Git '+run.git_head.slice(0,10)+' · '+run.prioritized+' prioritized · full suite'));
       if(run.results.length)b.append(table(['Test','Result','Evidence','Duration'],run.results.map(r=>[r.name,chip(r.status,r.status==='pass'?'':'warn'),r.message,r.ms+' ms'])));results.append(b);
     }
     main.append(results);
@@ -295,13 +296,69 @@
       if(!r.files.length&&!r.fields.length)c.append(make('p','vps-muted','No differences in the indexed metadata. This is not proof that sites are identical.'));
     }main.append(c);
   }
+  async function reviewChanges(file){
+    if(!file||state.changeBusy)return;
+    state.changeBusy=true;state.changeReport=null;state.plan=null;state.error='';state.notice='';render();
+    try{
+      if(file.size>262144)throw Error('Git report exceeds 256 KiB.');
+      const report=JSON.parse(await file.text());
+      state.plan=await api('changes/plan','POST',report);
+      state.changeReport=report;
+    }catch(e){setErr(e);}finally{state.changeBusy=false;render();}
+  }
+  async function runChanges(){
+    if(state.testBusy||state.busy||!state.changeReport)return;
+    state.changeBusy=true;state.error='';render();
+    try{
+      state.testData=await api('regression');
+      const job=await api('changes/run','POST',state.changeReport);
+      state.testData.job=job;
+      state.request++;state.tab='regression';
+      await runTests(false);
+    }catch(e){setErr(e);}finally{state.changeBusy=false;render();}
+  }
+  function gitReview(main){
+    const c=card('Git change review','Choose the JSON report from companion/sentinel/changes.py. Only committed PHP files with matching scan hashes can suggest tests.');
+    const file=make('input','vps-input');file.type='file';file.accept='.json,application/json';
+    file.setAttribute('aria-label','Git change report');file.disabled=state.changeBusy||!state.status.snapshot;
+    file.addEventListener('change',()=>reviewChanges(file.files[0]));c.append(file);
+    if(!state.status.snapshot)c.append(make('p','vps-muted','Complete a source scan first.'));
+    if(state.changeBusy)c.append(make('p','vps-muted','Reading change report…'));
+    const plan=state.plan;
+    if(plan&&plan.scan_id!==state.gate.scan_id)c.append(make('p','vps-warning','The source scan changed. Choose the report again.'));
+    else if(plan){
+      const s=plan.summary;
+      add(c,make('h3','',plan.base.slice(0,10)+' → '+plan.head.slice(0,10)),
+        add(make('div','vps-metrics'),metric('Changed files',s.changed),metric('Verified files',s.matched),
+          metric('Tests first',s.prioritized+' / '+s.total),metric('Dynamic references',s.unresolved)));
+      for(const warning of [...plan.blockers,...plan.warnings])c.append(make('p','vps-warning',warning));
+      c.append(table(['File','Scan result','Related tests'],plan.files.map(f=>[
+        make('code','vps-path',f.path),chip(f.status.replaceAll('_',' '),f.status==='matched'?'':'warn'),f.tests.join(', ')||'—'])));
+      if(plan.priority.length)c.append(table(['Test to run first','First matching reference','Match'],plan.priority.map(t=>[
+        t.name,make('code','vps-path',t.path+':'+t.line),t.match.replaceAll('_',' ')])));
+      const run=button('Run full suite with matches first',runChanges,'vps-btn primary');
+      run.disabled=!s.total||!plan.executable||state.changeBusy||state.testBusy||state.busy;
+      add(c,make('p','vps-muted',plan.executable?'The suite runs every assertion. Review unmatched files separately before release.':'Test execution requires an unpaused local, development or staging site.'),run);
+    }
+    main.append(c);
+  }
   function release(main){
     const section=card('Release evidence gate','Review the latest completed source scan and regression suite. This gate is advisory and never deploys or modifies production.');
     const g=state.gate;if(!g){section.append(make('p','vps-muted','Evaluating evidence…'));main.append(section);return;}
     add(section,add(make('div','vps-metrics'),metric('Gate status',g.status==='evidence_passed'?'Evidence passed':'Blocked'),metric('Configured tests',g.tests),metric('Evaluated',g.evaluated),metric('Source index',g.scan_id?'Present':'Missing')));
     if(g.reasons.length){section.append(make('h3','','Blocking checks'));for(const reason of g.reasons)section.append(make('p','vps-warning',reason));}
     for(const w of g.warnings)section.append(make('p','vps-muted',w));
-    add(section,add(make('div','vps-actions'),button('Refresh evidence',loadGate,'vps-btn primary'),button('Open Test Studio',()=>go('regression')),button('Open source scans',()=>go('overview'))));main.append(section);snapshotCompare(main);
+    add(section,add(make('div','vps-actions'),button('Refresh evidence',loadGate,'vps-btn primary'),button('Open Test Studio',()=>go('regression')),button('Open source scans',()=>go('overview'))));main.append(section);
+    const details=make('details','vps-card');
+    const brief=make('textarea','vps-input');brief.readOnly=true;brief.rows=8;brief.value=g.brief;
+    brief.setAttribute('aria-label','Release summary');
+    const feedback=make('span','vps-muted');feedback.setAttribute('role','status');
+    const copy=button('Copy summary',async()=>{
+      try{await navigator.clipboard.writeText(g.brief);feedback.textContent='Copied.';}
+      catch{brief.focus();brief.select();feedback.textContent='Text selected. Use your keyboard to copy.';}
+    });
+    add(details,make('summary','','Release summary for AI review'),make('p','vps-muted','Review before sharing. Nothing is sent automatically.'),brief,add(make('div','vps-actions'),copy,feedback));
+    main.append(details);gitReview(main);snapshotCompare(main);
   }
 
   function render() {
@@ -310,7 +367,7 @@
     add(sidebar,add(make('div','vps-brand'),make('div','vps-mark','S'),add(make('div'),make('strong','','Sentinel'),make('div','vps-brand-sub','VibePort module'))));
     const nav=make('nav','vps-nav');nav.setAttribute('aria-label','Sentinel navigation');
     for(const [id,label] of Object.entries({overview:'Overview',references:'References',acf:'ACF Intelligence',impact:'Impact Lab',runtime:'Runtime Monitor',regression:'Test Studio',release:'Release Gate'})){const b=button(label,()=>go(id),'vps-nav-btn'+(state.tab===id?' active':''));if(state.tab===id)b.setAttribute('aria-current','page');nav.append(b);}
-    add(sidebar,nav,make('div','vps-version','Module preview · v0.3.0'));
+    add(sidebar,nav,make('div','vps-version','Module preview · v'+VPS_CONFIG.version));
     const main=make('main','vps-main');const heading={overview:'Overview',references:'Reference inventory',acf:'ACF intelligence',impact:'Impact Lab',runtime:'Runtime Monitor',regression:'Test Studio',release:'Release Gate'}[state.tab];
     add(main,add(make('header','vps-header'),add(make('div'),make('div','vps-kicker','Change intelligence'),make('h1','',heading)),chip('Local analysis')));
     if(state.error){const e=make('div','vps-alert error',state.error);e.setAttribute('role','alert');main.append(e);}
