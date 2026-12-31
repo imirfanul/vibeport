@@ -5,6 +5,9 @@ defined('ABSPATH') || exit;
 /** Correlate a completed run with its own index. Only the allowlisted summary can leave the site. */
 final class Diagnostics {
     private const GUIDANCE=[
+        'woo_price'=>'Check the product or variation ID, active price, sale dates and store currency.',
+        'woo_stock'=>'Check the product stock status, inventory settings and backorders.',
+        'visual_compare'=>'Review the three local diff images, overflow, fonts and baseline selection.',
         'http_status'=>'Check the public route, redirects and publication status. Repeat the request without authentication.',
         'http_contains'=>'Check template selection, content visibility and cached output. Verify the expected text in the public response.',
         'http_absent'=>'Check stale templates, reused blocks and page caches for the obsolete text.',

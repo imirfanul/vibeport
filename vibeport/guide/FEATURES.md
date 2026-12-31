@@ -1,5 +1,12 @@
 # VibePort coverage and gaps
 
+## 0.9.0 development preview
+
+- Compare the selected ZIP at signing, verification and approval with SHA-256. The archive stays in the browser.
+- Request a team review to require an administrator independent of both the requester and importer.
+- Check WooCommerce active prices and stock. Import mobile, tablet and desktop screenshot measurements from the optional local capture tool.
+- Follow the [Sentinel guide](SENTINEL.md) for setup, limits and upgrade behavior.
+
 ## 0.8.0 development preview
 
 - Trace global class methods registered as string or literal array callbacks.

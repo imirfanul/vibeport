@@ -241,7 +241,7 @@
       add(tree,target,branches);graph.append(tree);if(grouped.size>12)graph.append(make('p','vps-muted','Showing 12 of '+grouped.size+' files in this map; see evidence below.'));main.append(graph);
       const evidence=card('Dependency evidence','Showing '+r.displayed+' of '+r.total+' matching references');evidence.append(evidenceTable(r.references));main.append(evidence);}
   }
-  const testTypes={http_status:'HTTP status',http_contains:'Public text contains',http_absent:'Public text absent',post_status:'Post status',option_equals:'Option equals',post_meta_equals:'Post metadata equals'};
+  const testTypes={woo_price:'WooCommerce price',woo_stock:'WooCommerce stock status',visual_compare:'Visual comparison',http_status:'HTTP status',http_contains:'Public text contains',http_absent:'Public text absent',post_status:'Post status',option_equals:'Option equals',post_meta_equals:'Post metadata equals'};
   state.runtimeData=null;state.runtimeHistory=null;state.runtimeId='';state.traceDraft={hooks:'acf/save_post, save_post',options:'',post_meta:''};state.traceFilter='all';state.runtimeBusy=false;
   state.testData=null;state.testBusy=false;state.testStop=false;state.testDraft={name:'',type:'http_status',path:'/',status:'200',post_id:'',key:'',expected:''};state.gate=null;state.manifestResult=null;state.manifestBusy=false;
   const when=t=>new Date(Number(t)*1000).toLocaleString();
@@ -298,7 +298,8 @@
   async function createTest(){
     if(state.testBusy)return;state.testBusy=true;state.error='';state.notice='';render();
     try{
-      const a={...state.testDraft};if(a.type==='http_status')a.status=Number(a.status);if(a.type==='post_status'||a.type==='post_meta_equals')a.post_id=Number(a.post_id);
+      const a={...state.testDraft};if(a.type==='http_status')a.status=Number(a.status);if(a.type==='post_status'||a.type==='post_meta_equals'||a.type.startsWith('woo_'))a.post_id=Number(a.post_id);
+      if(a.type==='visual_compare')a.basis_points=Math.round(Number(a.percent??2)*100);
       state.testData=await api('regression/tests','POST',a);state.testDraft={name:'',type:'http_status',path:'/',status:'200',post_id:'',key:'',expected:''};state.notice='Regression assertion saved.';
     }catch(e){setErr(e);}finally{state.testBusy=false;render();}
   }
@@ -324,14 +325,25 @@
     if(!d){section.append(make('p','vps-muted','Loading assertions…'));main.append(section);return;}
     const t=state.testDraft,form=make('form','vps-form-grid');
     const name=textInput(t.name,'Deleted doctor stays absent',v=>t.name=v);name.required=true;name.maxLength=100;
-    const typ=select(t.type,testTypes,v=>{t.type=v;t.status=v==='post_status'?'publish':'200';render();});
+    const typ=select(t.type,testTypes,v=>{t.type=v;t.status=v==='post_status'?'publish':v==='woo_stock'?'instock':'200';t.expected='';render();});
     add(form,labeled('Test name',name),labeled('Assertion',typ));
-    if(t.type.startsWith('http_'))add(form,labeled('Public path',textInput(t.path,'/meet-doctor/',v=>t.path=v)));
+    if(t.type.startsWith('http_')||t.type==='visual_compare')add(form,labeled('Public path',textInput(t.path,'/meet-doctor/',v=>t.path=v)));
     if(t.type==='http_status'){const n=textInput(t.status,'404',v=>t.status=v);n.type='number';n.min='200';n.max='599';form.append(labeled('Expected HTTP status',n));}
     if(t.type==='post_status'||t.type==='post_meta_equals'){const n=textInput(t.post_id,'123',v=>t.post_id=v);n.type='number';n.min='1';form.append(labeled('Post ID',n));}
+    if(t.type.startsWith('woo_')){
+      const id=textInput(t.post_id,'123',v=>t.post_id=v);id.type='number';id.min='1';id.required=true;
+      form.append(labeled('Product or variation ID',id));
+      if(t.type==='woo_stock')form.append(labeled('Stock status',select(t.status,{instock:'In stock',outofstock:'Out of stock',onbackorder:'On backorder'},v=>t.status=v)));
+      else form.append(labeled('Stored active price (e.g. 19.95)',textInput(t.expected,'19.95',v=>t.expected=v)));
+    }
+    if(t.type==='visual_compare'){
+      const percent=textInput(t.percent??'2','2',v=>t.percent=v);
+      Object.assign(percent,{type:'number',min:'0',max:'100',step:'0.01',required:true});
+      add(form,labeled('Maximum changed pixels (%)',percent),make('p','vps-muted','Upload sentinel.json after saving. Horizontal overflow always fails.'));
+    }
     if(t.type==='post_status')form.append(labeled('Expected status',select(t.status,{publish:'Published',draft:'Draft',private:'Private',pending:'Pending',trash:'Trash',missing:'Missing'},v=>t.status=v)));
     if(t.type==='option_equals'||t.type==='post_meta_equals')form.append(labeled('Non-sensitive key',textInput(t.key,'office_hours',v=>t.key=v)));
-    if(!['http_status','post_status'].includes(t.type)){
+    if(!['http_status','post_status','woo_stock','woo_price','visual_compare'].includes(t.type)){
       const e=textInput(t.expected,'Expected public text or scalar',v=>t.expected=v);e.maxLength=400;
       if(t.type.endsWith('_equals'))e.type='password';
       form.append(labeled(t.type.startsWith('http_')?'Expected public text':'Expected scalar value (hashed)',e));
@@ -339,8 +351,26 @@
     const submit=make('button','vps-btn primary','Save assertion');submit.type='submit';submit.disabled=state.testBusy||d.tests.length>=d.limit;
     form.addEventListener('submit',e=>{e.preventDefault();createTest();});form.append(submit);section.append(form);main.append(section);
     const suite=card('Configured suite',d.tests.length+' / '+d.limit+' assertions. Expected scalar values are hashed and never included in reports.');
-    if(d.tests.length)suite.append(table(['Test','Assertion','Target',''],d.tests.map(x=>[x.name,testTypes[x.type]||x.type,(x.path||x.key||('Post '+x.post_id))+(x.expected_status?' · '+x.expected_status:''),button('Remove',()=>removeTest(x.id),'vps-btn vps-small-btn')])));
+    const target=x=>{
+      if(x.type!=='visual_compare')return (x.path||x.key||((x.type.startsWith('woo_')?'Product ':'Post ')+x.post_id))+(x.expected_status?' · '+x.expected_status:'');
+      const file=make('input','vps-input');file.type='file';file.accept='.json';
+      file.disabled=!d.available||d.paused||state.testBusy||d.job?.status==='running';
+      file.addEventListener('change',async()=>{
+        const selected=file.files[0];if(!selected)return;
+        state.testBusy=true;state.error='';state.notice='';render();
+        try{
+          if(selected.size>4096)throw Error('Choose sentinel.json, up to 4 KiB.');
+          state.testData=await api('regression/tests/'+x.id+'/visual','POST',JSON.parse(await selected.text()));
+          state.notice='Comparison saved. Run the suite to evaluate it.';
+        }catch(e){setErr(e);}finally{state.testBusy=false;render();}
+      });
+      return add(make('div','vps-visual'),make('strong','',x.path+' · '+x.basis_points/100+'%'),
+        make('p','vps-muted',x.visual?'Captured '+when(x.visual.captured)+' · baseline '+x.visual.baseline.slice(0,12):'First import pins the baseline.'),
+        labeled('Import sentinel.json',file),make('code','vps-path',x.id));
+    };
+    if(d.tests.length)suite.append(table(['Test','Assertion','Target',''],d.tests.map(x=>[x.name,testTypes[x.type]||x.type,target(x),button('Remove',()=>removeTest(x.id),'vps-btn vps-small-btn')])));
     else suite.append(make('p','vps-muted','Add an assertion to start a suite.'));
+    if(d.tests.some(x=>x.type==='visual_compare'))suite.append(make('p','vps-muted','The companion compares mobile, tablet and desktop screenshots. Each result expires one hour after capture. Review the local images before signing.'));
     if(!d.available||d.paused)suite.append(make('p','vps-warning','Execution is unavailable: configure a non-production environment and resume VibePort.'));
     const j=d.job,ct=make('div','vps-actions');
     if(j?.status==='running'){
@@ -433,7 +463,7 @@
     if(state.reviewBusy || !window.confirm(question))return;
     state.reviewBusy=true;state.notice='';state.error='';state.report='';render();
     try{
-      const data=await api('review','POST',{action,confirm:true,...payload});
+      const data=await api('review','POST',{action,confirm:true,...await payload()});
       if(data.report)state.report=data.report;
       else if(state.gate)state.gate.review=data;
       state.notice=data.report?'Signed report ready. Transfer it privately to production.':'Review updated. No deployment was performed.';
@@ -456,8 +486,22 @@
       panel.append(labeled(label,control));
       return control;
     };
+    const zipInput=()=>{
+      const file=make('input','vps-input');file.type='file';file.accept='.zip';
+      panel.append(labeled('Release ZIP',file),make('p','vps-muted','SHA-256 is calculated in this browser. Only the digest is sent. Choose the exact package reviewed on staging (up to 64 MiB).'));
+      return async()=>{
+        const zip=file.files[0];
+        if(!zip||!zip.name.toLowerCase().endsWith('.zip')||zip.size>64*1024*1024||zip.size<22)
+          throw Error('Select a release ZIP up to 64 MiB.');
+        if(!window.crypto?.subtle)throw Error('ZIP verification requires HTTPS or loopback.');
+        const bytes=await zip.arrayBuffer();
+        if(new DataView(bytes).getUint32(0)!==0x504b0304)throw Error('Missing ZIP file header.');
+        const hash=await window.crypto.subtle.digest('SHA-256',bytes);
+        return Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
+      };
+    };
     const action=(label,op,question,extra=()=>({}),disabled=false)=>{
-      const btn=button(label,()=>reviewAction(op,{revision:r.revision,...extra()},question));
+      const btn=button(label,()=>reviewAction(op,async()=>({revision:r.revision,...await extra()}),question));
       btn.disabled=!!(state.reviewBusy||disabled||((!r.available||r.paused)&&!['unpair','reject','revoke'].includes(op)));
       panel.append(add(make('div','vps-actions'),btn));
     };
@@ -469,7 +513,8 @@
         field('Staging public key',r.key);
         panel.append(make('p','vps-muted','Pair this key on production and request a review. Paste its one-time code here after validation passes.'));
         const code=field('Production review code');
-        action('Sign passing report','sign','Sign the displayed passing run for the requesting site?',()=>({key:r.key,challenge:code.value.trim(),run:g.run_id}),g.status!=='evidence_passed');
+        const digest=zipInput();
+        action('Sign passing report','sign','Bind this run to the selected ZIP? Confirm you tested that package on staging.',async()=>({key:r.key,challenge:code.value.trim(),run:g.run_id,artifact:await digest()}),g.status!=='evidence_passed');
         if(state.report)field('Signed report',state.report,2048);
       }
       action(r.key?'Rotate signing key':'Create signing key','generate',
@@ -494,22 +539,34 @@
       if(r.evidence){
         const e=r.evidence;
         panel.append(make('p','vps-diagnostic-text',e.tests+' tests passed on staging · Signed '+date(e.issued)+'\nRun '+e.run+'\nScan '+e.scan+'\n'+(e.git?'Reported Git head '+e.git:'No Git commit attached.')));
+        panel.append(make('p','vps-diagnostic-text','ZIP SHA-256 · '+e.artifact+'\nVisual tests · '+e.visual_tests+' · Imported by admin '+r.importer+(r.approver?' · Approved by admin '+r.approver:'')));
         if(e.limited||e.git_warnings)panel.append(make('p','vps-warning','Review scan exclusions and '+e.git_warnings+' Git warnings on staging before deciding.'));
       }
+      if(['waiting','pending'].includes(status))panel.append(make('p','vps-muted',
+        (r.independent?'Independent approval required.':'Single-admin approval allowed.')+' Requested by admin '+r.requester+'.'));
       if(status==='waiting'){
         field('One-time review code',r.challenge);
         const report=field('Signed staging report','',2048);
-        action('Verify report','import','Verify this report and submit it for a separate decision?',()=>({report:report.value.trim()}));
+        const digest=zipInput();
+        action('Verify report','import','Compare the selected ZIP to the signed report?',async()=>({report:report.value.trim(),artifact:await digest()}));
       }
-      if(status==='pending')action('Approve evidence','approve','Have you reviewed the scope, warnings and staging test results for this exact run?');
+      if(status==='pending'){
+        if(r.can_approve){
+          const digest=zipInput();
+          action('Approve evidence','approve','Approve this exact ZIP and staging run after reviewing results and warnings?',async()=>({artifact:await digest()}));
+        }else panel.append(make('p','vps-warning','Ask an administrator who neither requested nor imported this report to verify the ZIP and approve.'));
+      }
       if(['waiting','pending'].includes(status))action('Reject review','reject','Close this review without approval?');
       if(status==='approved')action('Revoke approval','revoke','Withdraw this approval?');
-      if(['paired','expired','revoked','rejected'].includes(status))action('Request review','request','Create a one-time review code valid for up to an hour?');
+      if(['paired','expired','revoked','rejected'].includes(status)){
+        if(!r.team_required)action('Request review','request','Allow a single administrator to review and approve this ZIP?');
+        action('Request team review','request','Require approval by someone other than the requester and importer?',()=>({team:true}));
+      }
       action('Unpair staging','unpair','Remove this trusted key and invalidate the active review?');
     }
     if(r.history?.length){
       panel.append(add(make('details'),make('summary','','Recent review activity'),
-        table(['When','Admin ID','Action','Run'],r.history.map(h=>[date(h.at),String(h.actor),h.action,h.run?.slice(0,8)||'—']))));
+        table(['When','Admin ID','Action','Run','ZIP SHA-256'],r.history.map(h=>[date(h.at),String(h.actor),h.action,h.run?.slice(0,8)||'—',h.artifact?.slice(0,12)||'—']))));
     }
   }
   function release(main){
@@ -534,6 +591,7 @@
     const validate=button('Validate staging',validateStaging,'vps-btn primary');
     validate.disabled=!g.can_validate||state.busy||state.testBusy||state.changeBusy;
     if(!prod)section.append(make('p','vps-muted','Validation starts a fresh scan and runs every saved assertion. Keep this tab open until it finishes.'));
+    if(g.visual_tests)section.append(make('p','vps-warning','Visual tests use imported measurements. Capture again after any page changes.'));
     add(section,add(make('div','vps-actions'),prod?null:validate,button('Refresh evidence',loadGate),button('Explain results',()=>go('diagnostics')),button('Open Test Studio',()=>go('regression')),button('Open source scans',()=>go('overview'))));main.append(section);
     const details=make('details','vps-card');
     const brief=make('textarea','vps-input');brief.readOnly=true;brief.rows=8;brief.value=g.brief;

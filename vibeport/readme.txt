@@ -1,7 +1,7 @@
 === VibePort — AI Workspace ===
 Requires at least: 6.5
 Requires PHP: 8.1
-Stable tag: 0.8.0
+Stable tag: 0.9.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -13,7 +13,7 @@ An independent beta for staging. Use the local workspace, a compatible MCP assis
 
 == Installation ==
 
-1. Upload VibePort-0.8.0.zip on an isolated staging site. Activate it as an administrator. Use a single site with HTTPS.
+1. Upload VibePort-0.9.0.zip on an isolated staging site. Activate it as an administrator. Use a single site with HTTPS.
 2. Open VibePort in the admin menu and select Try a sample draft.
 3. Read guide/START-HERE.md, guide/FEATURES.md, guide/TOOLS.md and guide/SENTINEL.md. Start with the minimum permissions you need.
 
@@ -37,6 +37,11 @@ Sentinel is local to the existing VibePort admin workspace. It indexes supported
 Runtime Monitor is disabled by default and can observe selected hooks and option/post-meta write events for the initiating administrator on local, development or staging sites. Regression Studio runs local assertions in batches; the release gate evaluates evidence and never deploys. The optional metadata manifest can compare two authorized source snapshots without modifying either site.
 
 == Changelog ==
+
+= 0.9.0 development preview =
+* Bind signed reviews to a ZIP checksum and optionally require a second administrator.
+* Check WooCommerce product prices and stock status on staging.
+* Evaluate three viewport comparisons from the optional local screenshot service. No screenshot upload is required.
 
 = 0.8.0 development preview =
 * Recognize global class callbacks and rebuild the reference index on the next scan.

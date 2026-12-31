@@ -37,3 +37,11 @@ Package preflight rejected five intentionally altered copies covering inconsiste
 - Match a changed hook emitter to a test two callbacks away. Check test order against the plan and ensure every assertion runs once.
 - Use the disposable browser fixtures in DEVELOPMENT.md. Check confirmation, role boundaries, wrong review codes, altered signatures, repeated import, stale review revisions, approval, rejection, revocation, expiry, unpairing and key rotation.
 - Verify the local production gate remains diagnostic and the staging report cannot be signed with a failing test. Never use a live site as a test fixture.
+
+## 0.9.0 package and acceptance checks
+
+1. Run `python3 verification/build-release.py` twice in a clean checkout. Compare the resulting SHA-256 values and verify the ZIP with `python3 verification/check-release.py`. Preserve the exact tested ZIP when creating a release.
+2. Upgrade a disposable 0.8.0 installation. Check that the existing source index and reviews are retained. Request a new signed report for the current ZIP.
+3. Run both administrator workflows from DEVELOPMENT.md. A different digest at import or approval must block the decision. A team review must reject the requester's and importer's approval.
+4. Exercise the WooCommerce and three-width comparison fixtures. Confirm the absence of WooCommerce or a fresh comparison yields an inconclusive result. Check expiry and compare the rendered local diffs manually.
+5. Retain the human marketplace review checklist above. Manual checkout, licensed products, actual hosting environments and independent security review remain outstanding.
