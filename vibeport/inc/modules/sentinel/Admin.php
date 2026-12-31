@@ -34,6 +34,25 @@ final class Admin {
             $snap=get_option(Jobs::SNAP,[]); return $snap['acf']??['available'=>false,'fields'=>[],'limited'=>false];
         });
         $route('/acf-audit','GET',static fn()=>Jobs::acfAudit());
+        $route('/runtime','GET',static fn()=>Telemetry::status());
+        $route('/runtime/start','POST',static fn($r)=>Telemetry::start((array)$r->get_json_params()));
+        $route('/runtime/stop','POST',static fn()=>Telemetry::stop());
+        $route('/runtime/clear','POST',static fn()=>Telemetry::clear());
+        $route('/runtime/(?P<id>[a-fA-F0-9-]{36})','GET',static fn($r)=>Telemetry::history($r['id']));
+        $route('/regression','GET',static fn()=>Regression::status());
+        $route('/regression/tests','POST',static fn($r)=>Regression::create((array)$r->get_json_params()));
+        $route('/regression/tests/(?P<id>[a-fA-F0-9-]{36})','DELETE',static fn($r)=>Regression::remove($r['id']));
+        $route('/regression/run','POST',static fn()=>Regression::start());
+        $route('/regression/run/(?P<id>[a-fA-F0-9-]{36})/step','POST',static fn($r)=>Regression::step($r['id']));
+        $route('/regression/run/(?P<id>[a-fA-F0-9-]{36})/cancel','POST',static fn($r)=>Regression::cancel($r['id']));
+        $route('/release','GET',static fn()=>Regression::gate());
+        $route('/manifest','GET',static fn()=>Manifest::export());
+        $route('/manifest/compare','POST',static function($r) {
+            if (strlen($r->get_body())>Manifest::MAX_BYTES+1000) return new \WP_Error('vps_manifest','Manifest exceeds upload limit.',['status'=>400]);
+            $manifest=$r->get_json_params();
+            if(!is_array($manifest))return new \WP_Error('vps_manifest','Expected a snapshot manifest object.',['status'=>400]);
+            return Manifest::compare($manifest);
+        });
         $route('/impact','POST',static function($r) {
             $kind=$r['kind']; $symbol=$r['symbol'];
             if (!is_string($kind)||!in_array($kind,self::KINDS,true)||!is_string($symbol)||!preg_match('/\A[A-Za-z0-9_][A-Za-z0-9_.:\/-]{0,159}\z/D',$symbol))

@@ -62,7 +62,7 @@
     try{const target=state.symbol,kind=state.impactKind;state.impact={...await api('impact','POST',{kind,symbol:target}),target,kind};}
     catch(e){state.error=e.message;}finally{state.busy=false;render();}
   }
-  function go(tab){state.request++;state.tab=tab;state.error='';render();if(tab==='references')loadRefs();if(tab==='acf')loadFields();}
+  function go(tab){state.request++;state.tab=tab;state.error='';render();if(tab==='references')loadRefs();if(tab==='acf')loadFields();if(tab==='runtime'&&!state.runtimeBusy)loadRuntime();if(tab==='regression'&&!state.testBusy)loadTests();if(tab==='release')loadGate();}
   function openImpact(kind,symbol){state.impactKind=kind;state.symbol=symbol;state.impact=null;go('impact');analyze();}
   function metric(label,value){return add(make('div','vps-metric'),make('span','vps-muted',label),make('strong','',value));}
   function select(selected,items,change,all=false) {
@@ -155,18 +155,167 @@
       add(tree,target,branches);graph.append(tree);if(grouped.size>12)graph.append(make('p','vps-muted','Showing 12 of '+grouped.size+' files in this map; see evidence below.'));main.append(graph);
       const evidence=card('Dependency evidence','Showing '+r.displayed+' of '+r.total+' matching references');evidence.append(evidenceTable(r.references));main.append(evidence);}
   }
+  const testTypes={http_status:'HTTP status',http_contains:'Public text contains',http_absent:'Public text absent',post_status:'Post status',option_equals:'Option equals',post_meta_equals:'Post metadata equals'};
+  state.runtimeData=null;state.runtimeHistory=null;state.runtimeId='';state.traceDraft={hooks:'acf/save_post, save_post',options:'',post_meta:''};state.traceFilter='all';state.runtimeBusy=false;
+  state.testData=null;state.testBusy=false;state.testStop=false;state.testDraft={name:'',type:'http_status',path:'/',status:'200',post_id:'',key:'',expected:''};state.gate=null;state.manifestResult=null;state.manifestBusy=false;
+  const when=t=>new Date(Number(t)*1000).toLocaleString();
+  function labeled(label,el){return add(make('label','vps-field'),make('span','',label),el);}
+  function longInput(value,placeholder,fn){const e=textInput(value,placeholder,fn);e.maxLength=1200;return e;}
+  function setErr(e){state.error=e?.message||'Operation failed.';}
+  async function loadRuntime(){
+    const serial=++state.request;state.runtimeData=null;render();
+    try{const d=await api('runtime');if(serial!==state.request)return;state.runtimeData=d;
+      const id=d.sessions.some(s=>s.id===state.runtimeId)?state.runtimeId:(d.active?.id||d.sessions[0]?.id||'');state.runtimeId=id;state.runtimeHistory=id?await api('runtime/'+id):null;
+    }catch(e){if(serial===state.request)setErr(e);}if(serial===state.request)render();
+  }
+  async function viewTrace(id){state.runtimeId=id;state.runtimeHistory=null;render();try{const d=await api('runtime/'+id);if(state.runtimeId===id)state.runtimeHistory=d;}catch(e){setErr(e);}render();}
+  async function traceAction(action,data){
+    if(state.runtimeBusy)return;state.runtimeBusy=true;state.error='';state.notice='';render();
+    try{state.runtimeData=await api('runtime/'+action,'POST',data);state.runtimeId=state.runtimeData.active?.id||state.runtimeData.sessions[0]?.id||'';state.runtimeHistory=state.runtimeId?await api('runtime/'+state.runtimeId):null;state.notice=action==='start'?'Trace enabled. Reproduce the problem in another WordPress tab, then refresh this view.':action==='stop'?'Trace stopped.':'Trace history cleared.';}
+    catch(e){setErr(e);}finally{state.runtimeBusy=false;render();}
+  }
+  function runtime(main){
+    const section=card('Runtime monitor','Capture selected hooks and supported option/meta write events from your own WordPress requests. Nothing is enabled automatically.');
+    const d=state.runtimeData;if(!d){section.append(make('p','vps-muted','Loading trace sessions…'));main.append(section);return;}
+    if(!d.available)section.append(make('p','vps-warning','Tracing requires WP_ENVIRONMENT_TYPE=local, development or staging. It is blocked on production.'));
+    if(d.paused)section.append(make('p','vps-warning','VibePort is paused. Resume in Settings before tracing.'));
+    const a=d.active;
+    if(a){
+      add(section,add(make('div','vps-metrics'),metric('Session','Active'),metric('Requests used',a.reserved+' / '+d.limits.requests),metric('Expires',new Date(a.expires*1000).toLocaleTimeString()),metric('Events / request',d.limits.events_per_request)));
+      section.append(make('p','vps-muted','Reproduce the issue in another WordPress tab while logged in as the same administrator. Sentinel and VibePort requests are excluded.'));
+      const stop=button('Stop trace',()=>traceAction('stop'),'vps-btn');stop.disabled=state.runtimeBusy;section.append(stop);
+    }else{
+      const form=make('form','vps-form-grid');
+      for(const [key,label,placeholder] of [['hooks','Hooks (comma-separated)','acf/save_post, save_post'],['options','Option keys','office_hours'],['post_meta','Post meta keys','office_hours, _office_hours']])
+        form.append(labeled(label,longInput(state.traceDraft[key],placeholder,v=>state.traceDraft[key]=v)));
+      const start=make('button','vps-btn primary','Start 10-minute trace');start.type='submit';start.disabled=!d.available||d.paused||state.runtimeBusy;
+      form.addEventListener('submit',e=>{e.preventDefault();const data={};for(const [k,v] of Object.entries(state.traceDraft))data[k]=v.split(',').map(s=>s.trim()).filter(Boolean);traceAction('start',data);});form.append(start);section.append(form);
+    }
+    section.append(make('p','vps-muted','Only explicitly selected identifiers are observed. No option values, metadata values, request URL, body, user data or hook arguments are stored.'));
+    const controls=make('div','vps-actions');add(controls,button('Refresh trace history',loadRuntime),button('Clear all trace history',()=>{if(window.confirm('Stop any active session and permanently remove Sentinel trace history?'))traceAction('clear');}));section.append(controls);main.append(section);
+    const hist=card('Recorded requests & change history','Observe hook entry order and writes. Origin paths are best-effort evidence, not proof of a specific callback or complete database audit.');
+    if(!d.sessions.length){hist.append(make('p','vps-muted','No trace sessions recorded.'));main.append(hist);return;}
+    const items=Object.fromEntries(d.sessions.map(s=>[s.id,when(s.created)+' · '+s.state]));const choice=select(state.runtimeId,items,viewTrace);choice.setAttribute('aria-label','Diagnostic session');const filter=select(state.traceFilter,{all:'All events',writes:'Option and metadata changes',hooks:'Hook entries'},v=>{state.traceFilter=v;render();});filter.setAttribute('aria-label','Event filter');add(hist,add(make('div','vps-filter'),choice,filter));
+    const h=state.runtimeHistory;if(!h){hist.append(make('p','vps-muted','Loading request history…'));main.append(hist);return;}
+    if(!h.requests.length)hist.append(make('p','vps-muted','No matching events captured. Confirm the selected hook or key, then trigger it in an eligible request.'));
+    for(const req of h.requests){
+      const events=req.events.filter(e=>state.traceFilter==='all'||(state.traceFilter==='writes'?e.kind!=='hook':e.kind==='hook'));
+      if(!events.length)continue;
+      const box=add(make('div','vps-run-block'),add(make('div','vps-run-head'),make('strong','',req.type+' · '+when(req.created)),chip(req.count+' events'+(req.dropped?' · '+req.dropped+' capped':''),req.dropped?'warn':'')));
+      box.append(table(['Offset','Event','Selector','Source origin'],events.map(e=>[e.ms+' ms',e.kind.replace('_',' ')+' · '+e.operation,make('code','',e.selector),e.file?add(make('div'),make('code','vps-path',e.file),make('div','vps-small','Line '+e.line)):'Not captured'])));hist.append(box);
+    }
+    main.append(hist);
+  }
+  async function loadTests(){
+    const serial=++state.request;state.testData=null;render();try{const d=await api('regression');if(serial===state.request)state.testData=d;}catch(e){if(serial===state.request)setErr(e);}if(serial===state.request)render();
+  }
+  async function createTest(){
+    if(state.testBusy)return;state.testBusy=true;state.error='';state.notice='';render();
+    try{
+      const a={...state.testDraft};if(a.type==='http_status')a.status=Number(a.status);if(a.type==='post_status'||a.type==='post_meta_equals')a.post_id=Number(a.post_id);
+      state.testData=await api('regression/tests','POST',a);state.testDraft={name:'',type:'http_status',path:'/',status:'200',post_id:'',key:'',expected:''};state.notice='Regression assertion saved.';
+    }catch(e){setErr(e);}finally{state.testBusy=false;render();}
+  }
+  async function removeTest(id){
+    if(state.testBusy||!window.confirm('Remove this assertion from the suite? Historical reports are retained.'))return;
+    state.testBusy=true;state.error='';render();try{state.testData=await api('regression/tests/'+id,'DELETE');state.notice='Assertion removed.';}catch(e){setErr(e);}finally{state.testBusy=false;render();}
+  }
+  async function runTests(start){
+    if(state.testBusy||state.busy)return;state.testBusy=true;state.testStop=false;state.error='';state.notice='';render();
+    try{
+      if(start)state.testData.job=await api('regression/run','POST');
+      while(state.testData.job?.status==='running'&&!state.testStop){state.testData.job=await api('regression/run/'+state.testData.job.id+'/step','POST');render();await wait(120);}
+      state.testData=await api('regression');state.notice=state.testData.job?.status==='complete'?'Regression suite completed. Review all results.':'Test run paused or expired.';
+    }catch(e){setErr(e);}finally{state.testBusy=false;render();}
+  }
+  async function cancelTests(){
+    if(state.testBusy||!state.testData?.job)return;state.testBusy=true;render();
+    try{await api('regression/run/'+state.testData.job.id+'/cancel','POST');state.testData=await api('regression');state.notice='Test run cancelled.';}catch(e){setErr(e);}finally{state.testBusy=false;render();}
+  }
+  function regression(main){
+    const d=state.testData;
+    const section=card('Regression test studio','Create repeatable, read-only business-rule assertions. HTTP tests use safe same-site GET requests without redirects. Test runs execute only on non-production environments.');
+    if(!d){section.append(make('p','vps-muted','Loading assertions…'));main.append(section);return;}
+    const t=state.testDraft,form=make('form','vps-form-grid');
+    const name=textInput(t.name,'Deleted doctor stays absent',v=>t.name=v);name.required=true;name.maxLength=100;
+    const typ=select(t.type,testTypes,v=>{t.type=v;t.status=v==='post_status'?'publish':'200';render();});
+    add(form,labeled('Test name',name),labeled('Assertion',typ));
+    if(t.type.startsWith('http_'))add(form,labeled('Public path',textInput(t.path,'/meet-doctor/',v=>t.path=v)));
+    if(t.type==='http_status'){const n=textInput(t.status,'404',v=>t.status=v);n.type='number';n.min='200';n.max='599';form.append(labeled('Expected HTTP status',n));}
+    if(t.type==='post_status'||t.type==='post_meta_equals'){const n=textInput(t.post_id,'123',v=>t.post_id=v);n.type='number';n.min='1';form.append(labeled('Post ID',n));}
+    if(t.type==='post_status')form.append(labeled('Expected status',select(t.status,{publish:'Published',draft:'Draft',private:'Private',pending:'Pending',trash:'Trash',missing:'Missing'},v=>t.status=v)));
+    if(t.type==='option_equals'||t.type==='post_meta_equals')form.append(labeled('Non-sensitive key',textInput(t.key,'office_hours',v=>t.key=v)));
+    if(!['http_status','post_status'].includes(t.type)){
+      const e=textInput(t.expected,'Expected public text or scalar',v=>t.expected=v);e.maxLength=400;
+      if(t.type.endsWith('_equals'))e.type='password';
+      form.append(labeled(t.type.startsWith('http_')?'Expected public text':'Expected scalar value (hashed)',e));
+    }
+    const submit=make('button','vps-btn primary','Save assertion');submit.type='submit';submit.disabled=state.testBusy||d.tests.length>=d.limit;
+    form.addEventListener('submit',e=>{e.preventDefault();createTest();});form.append(submit);section.append(form);main.append(section);
+    const suite=card('Configured suite',d.tests.length+' / '+d.limit+' assertions. Expected scalar values are hashed and never included in reports.');
+    if(d.tests.length)suite.append(table(['Test','Assertion','Target',''],d.tests.map(x=>[x.name,testTypes[x.type]||x.type,(x.path||x.key||('Post '+x.post_id))+(x.expected_status?' · '+x.expected_status:''),button('Remove',()=>removeTest(x.id),'vps-btn vps-small-btn')])));
+    else suite.append(make('p','vps-muted','Add an assertion to start a suite.'));
+    if(!d.available||d.paused)suite.append(make('p','vps-warning','Execution is unavailable: configure a non-production environment and resume VibePort.'));
+    const j=d.job,ct=make('div','vps-actions');
+    if(j?.status==='running'){
+      const pr=make('progress','vps-progress');pr.max=j.total||1;pr.value=j.processed;pr.setAttribute('aria-label','Regression progress');add(suite,make('p','vps-muted',j.processed+' / '+j.total+' evaluated'),pr);
+      if(state.testBusy)ct.append(button('Pause after current test',()=>state.testStop=true));else{const resume=button('Resume suite',()=>runTests(false),'vps-btn primary');resume.disabled=!d.available||d.paused;add(ct,resume,button('Cancel run',cancelTests));}
+    }else{const run=button('Run suite',()=>runTests(true),'vps-btn primary');run.disabled=!d.available||d.paused||!d.tests.length||state.testBusy||state.busy;ct.append(run);}
+    suite.append(ct);main.append(suite);
+    const results=card('Run results','Failed and inconclusive assertions block the release evidence gate. Actual option values and HTTP response bodies are not stored.');
+    const runs=(j?.status==='running'?[j,...d.history]:d.history);
+    if(!runs.length)results.append(make('p','vps-muted','No completed runs yet.'));
+    for(const run of runs.slice(0,5)){
+      const b=make('div','vps-run-block');const statuses=run.results.reduce((m,x)=>(m[x.status]=(m[x.status]||0)+1,m),{});add(b,add(make('div','vps-run-head'),make('strong','',when(run.finished||run.created)+' · '+run.status),chip((statuses.pass||0)+' passed · '+(statuses.fail||0)+' failed · '+(statuses.inconclusive||0)+' inconclusive',(statuses.fail||statuses.inconclusive)?'warn':'')));
+      if(run.results.length)b.append(table(['Test','Result','Evidence','Duration'],run.results.map(r=>[r.name,chip(r.status,r.status==='pass'?'':'warn'),r.message,r.ms+' ms'])));results.append(b);
+    }
+    main.append(results);
+  }
+  async function loadGate(){const serial=++state.request;state.gate=null;render();try{await refresh();const g=await api('release');if(serial===state.request)state.gate=g;}catch(e){if(serial===state.request)setErr(e);}if(serial===state.request)render();}
+  async function downloadManifest(){
+    if(state.manifestBusy)return;state.manifestBusy=true;state.error='';render();
+    try{const m=await api('manifest');const blob=new Blob([JSON.stringify(m,null,2)],{type:'application/json'});const href=URL.createObjectURL(blob);const a=make('a');a.href=href;a.download='vibeport-sentinel-manifest.json';a.click();setTimeout(()=>URL.revokeObjectURL(href),1000);}
+    catch(e){setErr(e);}finally{state.manifestBusy=false;render();}
+  }
+  async function compareManifest(file){
+    if(state.manifestBusy||!file)return;state.manifestBusy=true;state.manifestResult=null;state.error='';render();
+    try{if(file.size>2500000)throw Error('Manifest exceeds 2.5 MB.');const m=JSON.parse(await file.text());state.manifestResult=await api('manifest/compare','POST',m);}
+    catch(e){setErr(e);}finally{state.manifestBusy=false;render();}
+  }
+  function snapshotCompare(main){
+    const c=card('Compare environment snapshots','Export a metadata-only source manifest from another authorized environment, then compare it here. Contains file hashes, relative paths and ACF keys, never full source or field values. Keep the export private.');
+    const exportButton=button('Export current manifest',downloadManifest);exportButton.disabled=state.manifestBusy||!state.status.snapshot;
+    const file=make('input','vps-input');file.type='file';file.accept='.json,application/json';file.disabled=state.manifestBusy||!state.status.snapshot;file.setAttribute('aria-label','Baseline manifest JSON');file.addEventListener('change',()=>compareManifest(file.files[0]));
+    add(c,add(make('div','vps-filter'),exportButton,labeled('Compare baseline JSON',file)));
+    const r=state.manifestResult;if(r){
+      const m=r.summary;add(c,add(make('div','vps-metrics'),metric('Files changed',m.files_changed),metric('Files added',m.files_added),metric('Files missing',m.files_missing),metric('ACF changes',m.fields_changed+m.fields_added+m.fields_missing)));
+      for(const w of r.warnings)c.append(make('p','vps-warning',w));
+      if(r.files.length)c.append(table(['Change','Source file','Baseline refs','Current refs'],r.files.map(x=>[chip(x.status,'warn'),make('code','vps-path',x.path),x.baseline_refs??'—',x.current_refs??'—'])));
+      if(r.fields.length)c.append(table(['Change','ACF key','Baseline definitions','Current definitions'],r.fields.map(x=>[chip(x.status,'warn'),make('code','',x.key),x.baseline_definitions.map(y=>y.join(' / ')).join(' · ')||'—',x.current_definitions.map(y=>y.join(' / ')).join(' · ')||'—'])));
+      if(!r.files.length&&!r.fields.length)c.append(make('p','vps-muted','No differences in the indexed metadata. This is not proof that sites are identical.'));
+    }main.append(c);
+  }
+  function release(main){
+    const section=card('Release evidence gate','Review the latest completed source scan and regression suite. This gate is advisory and never deploys or modifies production.');
+    const g=state.gate;if(!g){section.append(make('p','vps-muted','Evaluating evidence…'));main.append(section);return;}
+    add(section,add(make('div','vps-metrics'),metric('Gate status',g.status==='evidence_passed'?'Evidence passed':'Blocked'),metric('Configured tests',g.tests),metric('Evaluated',g.evaluated),metric('Source index',g.scan_id?'Present':'Missing')));
+    if(g.reasons.length){section.append(make('h3','','Blocking checks'));for(const reason of g.reasons)section.append(make('p','vps-warning',reason));}
+    for(const w of g.warnings)section.append(make('p','vps-muted',w));
+    add(section,add(make('div','vps-actions'),button('Refresh evidence',loadGate,'vps-btn primary'),button('Open Test Studio',()=>go('regression')),button('Open source scans',()=>go('overview'))));main.append(section);snapshotCompare(main);
+  }
+
   function render() {
     root.replaceChildren();
     const layout=make('div','vps-layout');const sidebar=make('aside','vps-sidebar');
     add(sidebar,add(make('div','vps-brand'),make('div','vps-mark','S'),add(make('div'),make('strong','','Sentinel'),make('div','vps-brand-sub','VibePort module'))));
     const nav=make('nav','vps-nav');nav.setAttribute('aria-label','Sentinel navigation');
-    for(const [id,label] of Object.entries({overview:'Overview',references:'References',acf:'ACF Intelligence',impact:'Impact Lab'})){const b=button(label,()=>go(id),'vps-nav-btn'+(state.tab===id?' active':''));if(state.tab===id)b.setAttribute('aria-current','page');nav.append(b);}
-    add(sidebar,nav,make('div','vps-version','Module preview · v0.2.0'));
-    const main=make('main','vps-main');const heading={overview:'Overview',references:'Reference inventory',acf:'ACF intelligence',impact:'Impact Lab'}[state.tab];
+    for(const [id,label] of Object.entries({overview:'Overview',references:'References',acf:'ACF Intelligence',impact:'Impact Lab',runtime:'Runtime Monitor',regression:'Test Studio',release:'Release Gate'})){const b=button(label,()=>go(id),'vps-nav-btn'+(state.tab===id?' active':''));if(state.tab===id)b.setAttribute('aria-current','page');nav.append(b);}
+    add(sidebar,nav,make('div','vps-version','Module preview · v0.3.0'));
+    const main=make('main','vps-main');const heading={overview:'Overview',references:'Reference inventory',acf:'ACF intelligence',impact:'Impact Lab',runtime:'Runtime Monitor',regression:'Test Studio',release:'Release Gate'}[state.tab];
     add(main,add(make('header','vps-header'),add(make('div'),make('div','vps-kicker','Change intelligence'),make('h1','',heading)),chip('Local analysis')));
     if(state.error){const e=make('div','vps-alert error',state.error);e.setAttribute('role','alert');main.append(e);}
     if(state.notice){const e=make('div','vps-alert',state.notice);e.setAttribute('role','status');main.append(e);}
-    ({overview,references,acf,impact}[state.tab])(main);add(layout,sidebar,main);root.append(layout);
+    ({overview,references,acf,impact,runtime,regression,release}[state.tab])(main);add(layout,sidebar,main);root.append(layout);
   }
   render();refresh().then(render).catch(e=>{state.error=e.message;render();});
 })();

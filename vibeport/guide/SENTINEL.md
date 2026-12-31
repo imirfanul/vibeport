@@ -1,6 +1,6 @@
 # Sentinel — VibePort change intelligence
 
-**One plugin.** Sentinel is included in the VibePort 0.3.0 development preview as a local admin workspace tab. It is not a standalone installable plugin. Use a disposable/staging site with a restorable backup. The existing VibePort connections, Studio, reviews, proposals and licensing are independent of Sentinel.
+**One plugin.** Sentinel is included in the VibePort 0.4.0 development preview as a local admin workspace tab. It is not a standalone installable plugin. Use a disposable/staging site with a restorable backup. The existing VibePort connections, Studio, reviews, proposals and licensing are independent of Sentinel.
 
 ## Start here
 
@@ -54,4 +54,48 @@ Up to 3,000 PHP files, 512 KiB per source file, 40,000 references per scan, 2,00
 
 The development preview has automated scanner and ACF-audit unit fixtures, fresh WordPress/SQLite integration checks with mocked ACF APIs (including unchanged/changed/new/removed file behavior), and actual WordPress admin page/asset checks. Full licensed ACF Pro, native MySQL/MariaDB, browser interaction, shared hosting performance, security assessment and marketplace release checks remain required.
 
-Next: robust AST/symbol ownership and transitive graph traversal; richer real ACF adapters and confidence tests; reusable business-rule regression tests, Git/CI release guard, then explicit opt-in MCP integration with separate data-scope controls.
+Next: robust AST/symbol ownership and transitive graph traversal; richer real ACF adapters and confidence tests; real-world browser and checkout regression tests, Git-level change impact and explicit opt-in MCP integration with separate data-scope controls.
+
+## Runtime Monitor (0.4.0)
+
+Tracing is **off by default**. On an authorized staging/local/development installation set the appropriate WordPress environment type using the host's configuration. Do not change production's environment classification to bypass this guard.
+
+1. Open Runtime Monitor in Sentinel. Enter literal hook names, option keys and/or post-meta keys (up to 12 per category).
+2. Start a ten-minute session. In another tab, reproduce the problem while authenticated as the **same** administrator.
+3. Refresh the session history. A hook record means the observed hook was entered, not that every callback executed. Write events come from successful WordPress option/post-meta action hooks. The relative path and line of an external plugin/theme frame are best-effort evidence.
+4. Stop the session when done. Use the event filter for write-only history. Clear trace history when no longer needed.
+
+At most 20 eligible requests and 80 captured events per request; excess events counted. The last five sessions are retained, with seven-day age cleanup via VibePort's daily scheduled maintenance (cron must run). No argument values, request bodies, URLs, cookies, actual option/meta values, post IDs or credentials are stored. Sensitive-looking keys are rejected. Trace tables stay local and are created lazily. The pause setting stops further tracing and regression execution. Tracing excludes other users, VibePort workspace/bridge operations, REST, cron, CLI, login and XML-RPC; hooks before attachment at init, direct SQL writes, network options and arbitrary metadata tables are out of scope. It is not a complete function-level profiler.
+
+## Test Studio
+
+Create assertions for:
+- Public same-site HTTP status (e.g., deleted profile returns 404).
+- Literal public response text present or absent.
+- Post status by ID.
+- Scalar option or post-meta value equals an expected value.
+
+HTTP checks are unauthenticated safe GETs, no redirects, query strings, unsafe/admin paths or private-host bypasses; 5-second timeout, 64 KiB body cap. A missed string in a capped response is inconclusive. Raw response bodies and actual scalar values are never persisted. Expected scalar values are keyed hashes; use only non-sensitive keys. Expected public text is stored locally. HTTP tests can be inconclusive on private/blocked staging domains. Test definitions can be saved on any environment but **execution is restricted to local/development/staging**. Run one assertion per batch, pause/resume or cancel. Up to 30 assertions and ten completed suite reports are retained. Tests do not save or change customer content.
+
+## Release Gate and snapshot comparison
+
+The gate evaluates a source scan and complete regression suite less than one hour old; both must match the current captured scan/test definition version. It blocks pending runs, failures, inconclusive responses, missing or stale evidence. An "evidence passed" result does not guarantee production safety. The gate is advisory; it does not deploy, merge databases or block external deployment by itself.
+
+Export a snapshot manifest on one authorized environment and compare it on another. The portable JSON contains relative file paths, SHA-256 content hashes, reference counts and captured ACF key/name/type/parent definitions; no raw code or values. Maximum 2.5 MB. Missing files may be excluded, not deleted. Differences in coverage, parser version or available ACF APIs appear as warnings. Comparison does not save or import the baseline. Keep manifests private.
+
+CLI:
+```sh
+wp vibeport sentinel scan
+wp vibeport sentinel test run
+wp vibeport sentinel release validate
+wp vibeport sentinel snapshot export > baseline.json
+wp vibeport sentinel snapshot compare --file=/path/to/baseline.json
+```
+
+Test run and release validate return nonzero for failures/blocked evidence, enabling a future CI quality gate. A GitHub workflow and automatic staging provisioning are not yet included.
+
+## Upgrade and testing
+
+A development upgrade from the 0.3.0 ZIP was verified on disposable WordPress, preserving an existing review and completed source index. The new runtime trace and request tables are lazy-created. Existing VibePort uninstall removes module-owned options and only the four Sentinel index/trace tables. No source content is sent to MCP or external AI providers.
+
+The tests use PHP 8.1/8.3 WebAssembly, WordPress 6.5/SQLite, a real local authenticated diagnostic request, mocked HTTP responses, mock ACF definitions, and synthetic source fixtures. Native hosting databases, licensed ACF Pro, actual external staging HTTP responses, interactive browser controls and performance need staging validation.
