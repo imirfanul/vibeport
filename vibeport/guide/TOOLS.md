@@ -1,4 +1,4 @@
-# VibePort 0.9.0 tool reference
+# VibePort 0.10.0 tool reference
 
 The plugin declares 381 operations across 26 groups. This count includes separate list, read and write operations for the same resource. The installed tools depend on settings, plugins, license mode, site permissions and the connection. **VibePort → Tools** shows the catalog available on your site.
 

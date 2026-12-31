@@ -1,6 +1,6 @@
 # Sentinel — VibePort change intelligence
 
-**One plugin.** Sentinel is included in the VibePort 0.9.0 development preview as a local admin workspace tab. It is not a standalone installable plugin. Use a disposable/staging site with a restorable backup. The existing VibePort connections, Studio, reviews, proposals and licensing are independent of Sentinel.
+**One plugin.** Sentinel is included in the VibePort 0.10.0 development preview as a local admin workspace tab. It is not a standalone installable plugin. Use a disposable/staging site with a restorable backup. The existing VibePort connections, Studio, reviews, proposals and licensing are independent of Sentinel.
 
 ## Start here
 
@@ -201,10 +201,32 @@ Use two isolated installations for this preview. One must be configured as `stag
 5. On the production simulation, paste it under **Signed staging report**, select the independently obtained release ZIP and choose **Verify report**. Review the original tests and any coverage warnings on staging. To approve, select the ZIP again and choose **Approve evidence**. Use **Reject review** to decline it. Approval records an administrator decision on this report only. The local production test gate remains blocked by design.
 6. Use **Revoke approval** to withdraw a decision or **Unpair staging** to invalidate the review and remove trust. Key rotation on staging cannot notify the other site. Unpair the old key there and verify the new key before pairing again. Repeat after a URL or salt change, site restore or suspected compromise.
 
-Both installations must run 0.9.0 for the new report format. Upgrading from 0.8.0 preserves the signing identity, trusted key and history, but older approvals and pending reviews must be requested again. The browser hashes ZIPs up to 64 MiB using Web Crypto over HTTPS or loopback. Only the digest is sent. The match establishes byte identity between the selected files. A human must still confirm what was installed and tested.
+Both installations must run at least 0.9.0 for the new report format. Upgrading from 0.8.0 preserves the signing identity, trusted key and history, but older approvals and pending reviews must be requested again. The browser hashes ZIPs up to 64 MiB using Web Crypto over HTTPS or loopback. Only the digest is sent. The match establishes byte identity between the selected files. A human must still confirm what was installed and tested.
 
-Team review requires an administrator on the receiving site who neither requested the review nor imported its report. Have the requester import it too if only two administrators are available. To enforce this policy on every request set `define('VIBEPORT_REQUIRE_SECOND_ADMIN', true);` in the receiving site's wp-config.php. The staging and receiving accounts are independent. A shared administrator account cannot provide independent review.
+Team review requires an administrator or a VibePort Release Reviewer on the receiving site who neither requested the review nor imported its report. Have the requester import it too if only two administrators are available. To enforce this policy on every request set `define('VIBEPORT_REQUIRE_SECOND_ADMIN', true);` in the receiving site's wp-config.php. The staging and receiving accounts are independent. A shared administrator account cannot provide independent review.
 
 The request, scan, test evidence and any imported visual measurements each expire after one hour. The earliest expiry wins. There is no background connection, remote access, content transfer or deployment. The signature authenticates a statement from the paired signer. A compromised signer can make false claims. Verify code and data separately. The report cannot detect later changes or withdrawals on staging, establish production parity or prove which artifact is deployed.
 
 The report includes a random request code, scan and run IDs, test and visual counts, ZIP digest, timestamps, coverage flag, optional Git head and Git warning count. It is signed, not encrypted. Keep it private. The signing identity uses a random non-autoloaded option with the staging URL and WordPress auth salt. Production stores the public key, current review and up to 20 local activity entries with admin IDs, timestamps, action names, ZIP digests, team policy, key prefixes and run IDs where available. Expired records remain historical. Uninstall removes the module options. No key material or review actions are exposed through the assistant tools.
+
+## Browser journeys in 0.10.0
+
+Use only a disposable loopback clone configured as local or development. Disable external integrations, webhooks and background jobs. Set `define('VIBEPORT_DISPOSABLE_JOURNEYS', true);` in the fixture's wp-config.php. This intentionally suppresses WordPress mail site-wide and skips Contact Form 7 mail. Third-party hooks can still run. Use synthetic data and discard the fixture afterwards. Never enable the switch on a shared or live installation.
+
+1. In Test Studio create **WooCommerce cart and checkout** with the simple product page path, or **Contact Form 7 submission** with the form page path. Use the exact public path, including the trailing slash when applicable. Run the optional Node companion from the same machine as the clone after installing the browser dependencies described above.
+2. Run `node journey.mjs cart http://127.0.0.1:8080/qa-cart/ cart.json` or `node journey.mjs form http://127.0.0.1:8080/qa-form/ form.json` from the service directory. Adjust the port and path. Keep each output private and use a fresh output path for each attempt.
+3. Import the matching file using **Import journey.json** or run `wp vibeport sentinel browser import --test=UUID --file=/private/cart.json`. Run the suite again. Failed steps block the release gate. Imported results expire after an hour. Capture again after changes. These local results are tied to the fixture URL. They are separate from validation of a remote staging site.
+
+The cart check adds a simple product, opens the classic cart and checks the checkout form, line item and place-order control. It stops before placing an order. Block checkout, payment, shipping and tax correctness are outside this check. The form check expects a single default Contact Form 7 form, required-field rejection and an acknowledged synthetic submission. It does not establish delivery. Browser results are trusted operator inputs and carry no independent signature.
+
+## Independent release reviewer
+
+On a single-site installation an administrator can assign **VibePort Release Reviewer** under Users. On the receiving production simulation the reviewer opens **Release review** from the WordPress menu. They can inspect the pending signed summary, select the exact ZIP and approve it or reject it. This role grants no site administration, source analysis, pairing, import or test configuration access. Team review still requires a different account from both the requester and importer. Reassign reviewers before uninstalling the plugin. Existing administrators retain their review workflow.
+
+## Verify installed plugin files
+
+Run `wp vibeport sentinel integrity check --plugin=vibeport --file=/private/VibePort-0.10.0.zip` on the installation to compare a plugin folder with the corresponding ZIP. Add `--approved` to require a current approval for the exact digest on the receiving site. A comparison without that flag checks only file parity. No ZIP is extracted and no files are repaired. A match returns zero. Differences produce a nonzero exit code and a local list of added, missing and changed files. Keep that output private. PHP zip is required. Use one matching folder, up to 5,000 entries, 64 MiB compressed and 256 MiB expanded. Symlinks are unsupported. Check during a quiet period when files are stable.
+
+## Client QA report
+
+In Release Gate on a non-production installation choose **Download QA report** after a completed suite. Open the standalone HTML locally to print or save as PDF. It presents the latest run time, outcomes by check type and the current release blockers. Names, URLs, source paths, product IDs and expected values are excluded. Review before sharing. The report is a point-in-time summary and has no deployment authority.

@@ -45,3 +45,10 @@ Package preflight rejected five intentionally altered copies covering inconsiste
 3. Run both administrator workflows from DEVELOPMENT.md. A different digest at import or approval must block the decision. A team review must reject the requester's and importer's approval.
 4. Exercise the WooCommerce and three-width comparison fixtures. Confirm the absence of WooCommerce or a fresh comparison yields an inconclusive result. Check expiry and compare the rendered local diffs manually.
 5. Retain the human marketplace review checklist above. Manual checkout, licensed products, actual hosting environments and independent security review remain outstanding.
+
+## 0.10.0 acceptance checks
+
+- Run the disposable journey fixtures from DEVELOPMENT.md. Confirm both real browser flows pass, an incomplete result cannot pass, a failed form blocks the gate and no order is created.
+- Exercise the dedicated role in the two-site browser test. Confirm workspace endpoints deny access, the decision response omits the trusted key and history, and approval checks the selected ZIP.
+- Run the integrity command with a matching approved ZIP. In a disposable copy only, change, add and remove a documentation file. Confirm the comparison exits nonzero and identifies all three differences.
+- Check the exported HTML offline. Verify that test names, URLs and configured expectations are absent. Confirm blocked evidence remains visibly blocked.

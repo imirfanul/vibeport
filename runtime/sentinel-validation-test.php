@@ -193,4 +193,24 @@ verify7(is_wp_error(Regression::create(['expected'=>'1e3']+$woo))&&is_wp_error(R
 ok7(Regression::create($woo));
 ok7(Regression::create(['type'=>'woo_stock','status'=>'instock']+$woo));
 verify7(run9()===['inconclusive','inconclusive']&&!str_contains(wp_json_encode(Regression::status()),'12.900'),'Missing WooCommerce is inconclusive and price is private');
+foreach (Regression::status()['tests'] as $test) ok7(Regression::remove($test['id']));
+$cart=ok7(Regression::create(['name'=>'Private store client','type'=>'journey_cart','path'=>'/store/']))['tests'][0]['id'];
+$form=ok7(Regression::create(['name'=>'Private mail client','type'=>'journey_form','path'=>'/form/']))['tests'][1]['id'];
+$e=['page'=>home_url('/store/'),'captured'=>time()-30,'schema'=>'vibeport-journey-1','type'=>'journey_cart',
+    'steps'=>['product'=>true,'cart'=>true,'checkout'=>true]];
+verify7(run9()===['inconclusive','inconclusive'],'Missing browser evidence cannot pass');
+verify7(is_wp_error(Regression::importVisual($form,$e)),'Reject mismatched journey');
+verify7(is_wp_error(Regression::importVisual($cart,['page'=>home_url('/other/')]+$e)),'Reject mismatched page');
+verify7(is_wp_error(Regression::importVisual($cart,['steps'=>['product'=>true,'cart'=>true]]+$e)),'Reject incomplete browser results');
+ok7(Regression::importVisual($cart,$e));
+$e['page']=home_url('/form/'); $e['type']='journey_form'; $e['steps']=['required'=>true,'accepted'=>false];
+ok7(Regression::importVisual($form,$e));
+verify7(run9()===['pass','fail']&&Regression::gate()['status']==='blocked','Failed submission blocks release');
+$html=ok7(VibePort\Sentinel\Report::export())['html'];
+verify7(str_contains($html,'Release blocked')&&!str_contains($html,'Private')&&!str_contains($html,'/store/')&&!str_contains($html,$cart),'Report redacts client identifiers');
+$e['captured']++;$e['steps']['accepted']=true;
+ok7(Regression::importVisual($form,$e));
+verify7(run9()===['pass','pass'] && str_contains(ok7(VibePort\Sentinel\Report::export())['html'],'Evidence passed'),'Both browser tests recover');
+verify7(Regression::gate()['visual_expires']<time()+3600,'Browser evidence bounds signing expiry');
+verify7(is_wp_error(Regression::importVisual($form,$e)),'Reject replayed browser result');
 echo "STAGING VALIDATION PASSED\n";

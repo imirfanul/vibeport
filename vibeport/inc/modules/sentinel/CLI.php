@@ -114,15 +114,26 @@ unset($readChanges);
     if ($gate['status']!=='evidence_passed') \WP_CLI::halt(1);
 });
 
-\WP_CLI::add_command('vibeport sentinel visual import',static function($args,$assoc) {
+$importBrowser=static function($args,$assoc) {
     $path=$assoc['file']??'';
     $id=$assoc['test']??'';
     if (!is_string($id) || !wp_is_uuid($id,4) || !is_string($path) || !stream_is_local($path) || !is_file($path) || !is_readable($path))
         \WP_CLI::error('Provide --test=UUID and --file=/path/to/sentinel.json.');
     $raw=file_get_contents($path,false,null,0,4097);
     if (!is_string($raw) || strlen($raw)>4096 || !is_array($input=json_decode($raw,true,8)))
-        \WP_CLI::error('Expected a comparison JSON file up to 4 KiB.');
+        \WP_CLI::error('Expected a browser result JSON file up to 4 KiB.');
     $result=Regression::importVisual($id,$input);
     if (is_wp_error($result)) \WP_CLI::error($result->get_error_message());
-    \WP_CLI::success('Comparison saved. Run the suite to evaluate it.');
+    \WP_CLI::success('Browser result saved. Run the suite to evaluate it.');
+};
+\WP_CLI::add_command('vibeport sentinel visual import',$importBrowser);
+\WP_CLI::add_command('vibeport sentinel browser import',$importBrowser);
+unset($importBrowser);
+
+\WP_CLI::add_command('vibeport sentinel integrity check',static function($args,$assoc) {
+    try {
+        $result=Integrity::compare($assoc['file']??'',$assoc['plugin']??'',isset($assoc['approved']));
+    } catch (\Throwable $e) { \WP_CLI::error($e->getMessage()); return; }
+    \WP_CLI::line(wp_json_encode($result,JSON_PRETTY_PRINT));
+    if ($result['status']!=='match') \WP_CLI::halt(1);
 });

@@ -5,6 +5,8 @@ defined('ABSPATH') || exit;
 /** Correlate a completed run with its own index. Only the allowlisted summary can leave the site. */
 final class Diagnostics {
     private const GUIDANCE=[
+        'journey_cart'=>'Check the product, classic cart and checkout templates on the disposable store.',
+        'journey_form'=>'Check required field validation and the Contact Form 7 response on the disposable site.',
         'woo_price'=>'Check the product or variation ID, active price, sale dates and store currency.',
         'woo_stock'=>'Check the product stock status, inventory settings and backorders.',
         'visual_compare'=>'Review the three local diff images, overflow, fonts and baseline selection.',

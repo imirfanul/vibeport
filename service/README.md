@@ -59,3 +59,14 @@ Import `sentinel.json` in Test Studio or run the following commands with the tes
     wp vibeport sentinel staging validate
 
 A successfully completed comparison that detects a regression still writes a summary and returns exit code 2. In CI, preserve that code as a failure even when recording the result in WordPress. Do not import after a runner error. Set VP_MAX_CHANGE to match the Test Studio percentage divided by 100. The plugin evaluates its own limit and overflow, while the optional browser tool handles the page requests, image comparison and accessibility diagnostics.
+
+## Disposable browser journeys
+
+Use a fresh disposable WordPress clone only. See [fixture setup](../DEVELOPMENT.md#disposable-end-to-end-journey-fixture). Install the same browser dependencies as for screenshot comparisons. The runner accepts literal 127.0.0.1 URLs without credentials, queries or fragments. It requires a VibePort fixture response header, uses fresh browser state and blocks off-origin page requests. WordPress and CF7 mail are suppressed by the fixture. Disable other integrations independently.
+
+    node journey.mjs cart http://127.0.0.1:18775/qa-cart/ /private/cart.json
+    node journey.mjs form http://127.0.0.1:18775/qa-form/ /private/form.json
+
+The cart case requires a simple product, a view-cart link and classic WooCommerce cart and checkout templates. It ends at checkout without placing an order. The form case expects one standard Contact Form 7 form with your-name, your-email, your-subject and your-message inputs. It checks invalid and valid submissions. No mail delivery is tested.
+
+Use a new output path each time. On a failed step the process exits nonzero and can still emit a failure result. Preserve that failure in CI. Import each new result into Test Studio or run `wp vibeport sentinel browser import --test=UUID --file=/private/cart.json` on the matching clone. Run the suite to evaluate it. Results expire after an hour.

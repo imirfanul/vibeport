@@ -65,10 +65,12 @@ final class Review {
     }
 
     public static function change(array $p) {
-        if (!Admin::allowed()) return self::error('Administrator access required.',403);
         $op=$p['action']??'';
+        $restricted=!Admin::allowed();
+        if ($restricted && (!Reviewer::allowed() || !in_array($op,['approve','reject'],true)))
+            return self::error('Administrator access required.',403);
         if (!is_string($op) || ($p['confirm']??false)!==true) return self::error('Confirm this review action.',400);
-        return StateLock::run('release_review',static function()use($p,$op){
+        return StateLock::run('release_review',static function()use($p,$op,$restricted){
             $view=self::status();
             if (!in_array($op,['unpair','revoke','reject'],true)) {
                 if ($view['paused']) return self::error('Resume VibePort first.',423);
@@ -83,6 +85,7 @@ final class Review {
             }
             if ($view['mode']!=='production') return self::error('This action is unavailable on this environment.',403);
             $s=self::read();
+            if ($restricted && ($s['status']??'')!=='pending') return self::error('No pending review.');
             if (($p['revision']??null)!==$s['revision']) return self::error('The review changed. Refresh before continuing.');
             return self::transition($s,$p,$op);
         });
@@ -171,7 +174,7 @@ final class Review {
                 return self::error('Select the same release ZIP again before approval.');
             $actor=get_current_user_id();
             if ((self::teamRequired() || $s['team']) && in_array($actor,[$s['requester'],$s['importer']],true))
-                return self::error('Another administrator must approve this review.',403);
+                return self::error('Another authorized reviewer must approve this review.',403);
             $s['team']=$s['team'] || self::teamRequired();
             $s['approver']=$actor;
             $s['status']='approved';

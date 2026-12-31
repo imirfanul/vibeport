@@ -8,10 +8,10 @@ final class Admin {
         add_action('rest_api_init',[self::class,'routes']);
     }
     public static function enqueue(): void {
-        if (!self::allowed()) return;
+        if (!self::allowed() && !Reviewer::allowed()) return;
         wp_enqueue_style('vps-admin',plugins_url('assets/sentinel/admin.css',\VibePort\FILE),[],\VibePort\VERSION);
         wp_enqueue_script('vps-admin',plugins_url('assets/sentinel/admin.js',\VibePort\FILE),[],\VibePort\VERSION,true);
-        wp_localize_script('vps-admin','VPS_CONFIG',['version'=>\VibePort\VERSION,'root'=>esc_url_raw(rest_url('vibeport/v1/sentinel/')),'nonce'=>wp_create_nonce('wp_rest'),'paused'=>(bool)\VibePort\config()['paused']]);
+        wp_localize_script('vps-admin','VPS_CONFIG',['reviewOnly'=>!self::allowed(),'version'=>\VibePort\VERSION,'root'=>esc_url_raw(rest_url('vibeport/v1/sentinel/')),'nonce'=>wp_create_nonce('wp_rest'),'paused'=>(bool)\VibePort\config()['paused']]);
     }
     public static function allowed(): bool { return \VibePort\role_ok(wp_get_current_user()); }
     public static function routes(): void {
@@ -67,6 +67,7 @@ final class Admin {
                 return new \WP_Error('vps_validation','Invalid validation job.',['status'=>400]);
             return Validation::step($p['scan'],$p['run']??null);
         });
+        $route('/report','GET',static fn()=>Report::export());
         $route('/release','GET',static fn()=>Regression::gate()+['review'=>Review::status()]);
         $route('/review','POST',static function($r) {
             if (strlen($r->get_body())>4096) return new \WP_Error('vps_review','Review exceeds 4 KiB.',['status'=>413]);
