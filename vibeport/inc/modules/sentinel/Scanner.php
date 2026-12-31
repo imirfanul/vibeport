@@ -8,7 +8,7 @@ defined('ABSPATH') || defined('VPS_TESTING') || exit;
  * This is intentionally not a full PHP AST or symbol resolver.
  */
 final class Scanner {
-    public const INDEX_VERSION='tokens-2';
+    public const INDEX_VERSION='tokens-3';
     private const APIS = [
         'get_field' => ['acf', 'read'], 'get_fields' => ['acf', 'dynamic-read'],
         'the_field' => ['acf', 'read'], 'get_field_object' => ['acf', 'read'],
@@ -40,9 +40,31 @@ final class Scanner {
         }));
         $out = []; $truncated = false;
         $namespace = false; $n = count($tokens);
+        // Track only simple named global functions. Suppress nested closures and methods.
+        $depth=0; $owner=''; $pending=null; $nested=null; $arrow=false;
         for ($i=0; $i<$n; $i++) {
             $t = $tokens[$i];
+            if ($t==='{' || (is_array($t) && in_array($t[0],[T_CURLY_OPEN,T_DOLLAR_OPEN_CURLY_BRACES],true))) {
+                $depth++;
+                if ($pending!==null && $t==='{') {
+                    if ($depth===1) $owner=$pending;
+                    elseif ($nested===null) $nested=$depth;
+                    $pending=null;
+                }
+            }
+            if ($t==='}') {
+                if ($nested===$depth) $nested=null;
+                $depth=max(0,$depth-1);
+                if (!$depth) { $owner=''; $arrow=false; }
+            }
+            if ($t===';') { $pending=null; $arrow=false; }
             if (!is_array($t)) continue;
+            if ($t[0]===T_FN) $arrow=true;
+            if ($t[0]===T_FUNCTION) {
+                $next=$tokens[$i+1]??null;
+                $pending=(!$namespace && !$depth && is_array($next) && $next[0]===T_STRING)
+                    ? self::callback($next[1]) : '';
+            }
             if ($t[0] === T_NAMESPACE) { $namespace = ($tokens[$i+1] ?? null) !== '{'; continue; }
             if (!in_array($t[0], [T_STRING,T_NAME_FULLY_QUALIFIED], true)) continue;
             $name = strtolower(ltrim($t[1], '\\'));
@@ -56,12 +78,23 @@ final class Scanner {
             $arg = self::argument($tokens, $i+2, $position);
             $symbol = $operation === 'dynamic-read' ? null : self::literal($arg);
             $confidence = $symbol === null ? 'unresolved' : ($namespace && $t[0] !== T_NAME_FULLY_QUALIFIED ? 'inferred' : 'literal');
+            $callback='';
+            if ($operation==='subscribe' && $symbol!==null) {
+                $callback=self::callback(self::literal(self::argument($tokens,$i+2,1))??'');
+            } elseif (in_array($operation,['write','delete'],true) && $nested===null && !$arrow && $pending===null) {
+                $callback=$owner;
+            }
             $out[] = [
+                'callback'=>$callback,
                 'kind'=>$type, 'symbol'=>$symbol ?? '', 'operation'=>$operation,
                 'api'=>$name, 'file'=>$file, 'line'=>$t[2], 'confidence'=>$confidence
             ];
         }
         return ['references'=>$out,'truncated'=>$truncated];
+    }
+
+    private static function callback(string $name): string {
+        return preg_match('/\A[a-zA-Z_][a-zA-Z0-9_]{0,159}\z/',$name) ? strtolower($name) : '';
     }
 
     private static function argument(array $tokens, int $start, int $position): array {

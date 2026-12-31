@@ -9,21 +9,30 @@ VibePort is **one WordPress plugin**. This roadmap describes Sentinel modules in
 | Direct dependency map & Impact Lab | Implemented, limited coverage | Evidence map and risk report; transitive graph, AST ownership, wrappers/dynamic calls remain |
 | Runtime intelligence & change history | Initial implementation complete | Opt-in selected hook entries, option/post-meta actions, bounded history and best-effort origin; full profiling, raw SQL and broader metadata remain |
 | Regression studio | Initial implementation complete | HTTP status/text, post status and scalar assertions, run history, pause/resume; browser, form and WooCommerce tests remain |
-| Deployment intelligence | Started | Freshness gate, portable source/ACF manifest comparison and CLI exit codes; Git diff integration, real environment orchestration and automatic policy gates remain |
-| AI/MCP intelligence | Pending | Explicit source-index access/permission scope, evidence-grounded explanations |
-| Commercial hardening | Pending | Native MySQL/MariaDB, licensed ACF Pro test matrix, browser UI/hosting QA, security review, pricing and marketplace submission |
+| Deployment intelligence | Initial implementation complete | Git blob verification, prioritized full suites, CLI policies and staging workflow template. Hosted workflow execution, environment pairing and live deployment orchestration remain |
+| AI/MCP intelligence | Initial implementation complete | Local findings, per-client MCP summary and optional OpenAI explanations. Broader AI quality evaluation remains |
+| Commercial hardening | Started | Broader MySQL/MariaDB matrix, licensed ACF Pro, shared-host browser QA, security review, pricing and marketplace submission |
 
-## Next engineering phase: deployment intelligence
+## 0.6.0 implementation progress
 
-The 0.4.0 milestone already starts this phase with manifest comparison and the release evidence gate. Next backlog:
+- Review a previously passing test, possible writes and named global hook callbacks alongside observed same-key events.
+- Grant or revoke read-only diagnostics per MCP client. An optional direct explanation requires a fresh report and separate confirmation.
+- Verify plugin metadata, archive layout, source parity and checksum using `python3 verification/check-release.py`. This is the first release packaging check for commercial hardening.
 
-- Define stable source component identities and a richer semantic dependency graph.
-- Map Git changed paths/commits to indexed reference edges and identify impacted test candidates.
-- Add reproducible GitHub Actions staging QA example using the CLI with a redacted JSON artifact.
-- Design production/staging pairing and authenticated export workflows without silently transmitting customer source metadata.
-- Expand no-code assertion library to browser visual/state checks and real ACF Pro fixtures.
-- Add a risk policy engine with explicit configuration, approval and clear insufficient-evidence states; keep all production writes separately authorized.
+## 0.5.0 implementation progress
+
+- Git change reporting supports repository, wp-content and single-component layouts. Deleted files and renamed paths require review.
+- Test Studio prioritizes direct key matches while preserving full-suite coverage. Dynamic dependencies and removed call sites still require review.
+- WP-CLI reports a bounded summary with standard and strict policies. The optional GitHub Actions template is disabled by default.
+- The 0.4.0 upgrade, sentinel suites, native MariaDB and Chromium checks are documented in DEVELOPMENT.md.
+
+## Next engineering phase
+
+- Test provider output quality, permissions and compatibility on additional staging installations.
+- Extend the dependency map to indirect calls and improve test selection using previous scan evidence.
+- Validate the private staging workflow with authorized infrastructure and real ACF Pro fixtures.
+- Design authenticated environment pairing and explicit release approvals.
 
 ## Release status
 
-0.4.0 remains a development preview for disposable or authorized staging sites. Do not infer marketplace readiness from test-suite completion. Consult the current PR and test runner results for exact verification.
+0.6.0 remains a development preview for disposable or authorized staging sites. Marketplace validation remains pending.

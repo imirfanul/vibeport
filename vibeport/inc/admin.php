@@ -72,6 +72,9 @@ function post_action($a){
         case 'connect':
             [$id,$key]=new_key(str($a,'label',60),isset($a['write']),(int)($a['days']??30));
             return ['token'=>$key,'success'=>'Connection created. Copy the token now. It will not be displayed again.'];
+        case 'sentinel_access':
+            sentinel_grant(str($a,'key',16),($a['grant']??'')==='1');
+            return ['success'=>'Sentinel permission updated. Refresh the client tool list.'];
         case 'revoke':revoke_key(str($a,'key',16));$result=['success'=>'Connection revoked.'];break;
         case 'decide':
             $action=str($a,'decision',15);$id=str($a,'job',20);admin_decide($id,$action);

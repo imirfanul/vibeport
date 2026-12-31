@@ -4,10 +4,10 @@
 
 Turn a brief into a page draft, adjust a heading on mobile or build an interactive quote calculator. Your assistant proposes the change. You inspect it in WordPress and decide what goes live.
 
-[**Download VibePort 0.4.0 for WordPress (development preview)**](dist/VibePort-0.4.0.zip) · [Features](#features-and-capabilities) · [Install](#installation) · [How it works](#how-vibeport-works) · [Examples](#practical-examples) · [Tool catalog](vibeport/guide/TOOLS.md)
+[**Download VibePort 0.6.0 for WordPress (development preview)**](dist/VibePort-0.6.0.zip) · [Features](#features-and-capabilities) · [Install](#installation) · [How it works](#how-vibeport-works) · [Examples](#practical-examples) · [Tool catalog](vibeport/guide/TOOLS.md)
 
 > [!IMPORTANT]
-> **0.4.0 Sentinel development preview:** Runtime Monitor, regression tests, release evidence gate and environment snapshot comparison. Sentinel remains part of the single VibePort plugin. Read the [Sentinel guide](vibeport/guide/SENTINEL.md) and [development roadmap](ROADMAP.md).
+> **0.6.0 Sentinel development preview:** Trace failed staging assertions to possible write paths and review redacted evidence with an approved MCP client or an optional OpenAI explanation. Sentinel remains part of the single VibePort plugin. Read the [Sentinel guide](vibeport/guide/SENTINEL.md) and [development roadmap](ROADMAP.md).
 
 > **VibePort is a staging development preview.** Start on a copy of your site with a restorable backup. Some actions affect published content immediately after approval. Check [builder compatibility](#builder-compatibility) before editing a client site.
 
@@ -35,7 +35,7 @@ The core plugin runs on your WordPress server without Node.js or Composer. You c
 
 ### WordPress dashboard
 
-1. Download [VibePort-0.4.0.zip](dist/VibePort-0.4.0.zip). Keep it zipped.
+1. Download [VibePort-0.6.0.zip](dist/VibePort-0.6.0.zip). Keep it zipped.
 2. Sign in to your staging site as an administrator. Open **Plugins → Add Plugin → Upload Plugin**.
 3. Choose the file, select **Install Now**, then **Activate Plugin**.
 4. Open **VibePort → Overview**. You should see **Open Studio** and **Try a sample draft**.
@@ -50,11 +50,11 @@ The core plugin runs on your WordPress server without Node.js or Composer. You c
 Run these commands from your WordPress root, replacing the example path with the downloaded file’s absolute path.
 
 ```bash
-wp plugin install /absolute/path/to/VibePort-0.4.0.zip --activate
+wp plugin install /absolute/path/to/VibePort-0.6.0.zip --activate
 wp plugin status vibeport
 ```
 
-Check for **Active** and version **0.4.0**. To verify a repository checkout on Linux, run `sha256sum -c SHA256SUMS` from the [dist directory](dist/).
+Check for **Active** and version **0.6.0**. To verify a repository checkout on Linux, run `sha256sum -c SHA256SUMS` from the [dist directory](dist/).
 
 For SFTP, extract the plugin ZIP and upload the single `vibeport` folder to `wp-content/plugins/`. Confirm the main file is at `wp-content/plugins/vibeport/vibeport.php`. Activate it under **Plugins → Installed Plugins**. Network activation is unsupported.
 
@@ -174,7 +174,7 @@ In **Studio**, write a brief, check **Send to OpenAI** and select the **Generate
 
 ## Features and capabilities
 
-The [tool catalog](vibeport/guide/TOOLS.md) lists **380 operations in 25 groups**. It counts 186 reads and 194 proposal actions, including separate operations for listing, fetching and updating the same resource. The tools you see depend on WordPress permissions, active plugins, enabled groups and connection access.
+The [tool catalog](vibeport/guide/TOOLS.md) lists **381 operations in 26 groups**. It counts 187 reads and 194 proposal actions, including separate operations for listing, fetching and updating the same resource. The tools you see depend on WordPress permissions, active plugins, enabled groups and connection access.
 
 Open **VibePort → Tools** and filter by **Read**, **Propose** or **Unavailable**. Choose **Open tool** to fill in the arguments yourself, or **Write a brief** to prepare a supported change in Studio.
 

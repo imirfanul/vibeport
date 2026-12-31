@@ -2,7 +2,7 @@
 /**
  * Plugin Name: VibePort — AI Workspace
  * Description: Connect MCP assistants to a WordPress site. Review proposed content, design, SEO and store changes before applying them, with conflict checks and rollback.
- * Version: 0.4.0
+ * Version: 0.6.0
  * Requires at least: 6.5
  * Requires PHP: 8.1
  * License: GPL-2.0-or-later
@@ -10,7 +10,7 @@
  */
 namespace VibePort;
 defined('ABSPATH') || exit;
-const VERSION = '0.4.0';
+const VERSION = '0.6.0';
 const NS = 'vibeport/v1';
 const BASE = __DIR__;
 const FILE = __FILE__;

@@ -1,5 +1,17 @@
 # VibePort coverage and gaps
 
+## 0.6.0 development preview
+
+- Diagnostics compares the latest suite against a previous run with the same definitions and highlights failed or inconclusive assertions.
+- Inspect possible write and delete sites, named hook callbacks and recorded same-key events locally.
+- Share an allowlisted summary with an individually approved MCP client or ask the configured OpenAI model for a review after confirmation.
+
+## 0.5.0 development preview
+
+- Review a Git change report against a completed PHP scan in Release Gate.
+- Run matching option and post-meta assertions first, including possible ACF matches, then run every remaining test.
+- Apply standard or strict WP-CLI checks with a minimum test count. See the [Sentinel guide](SENTINEL.md#git-change-review-050) for setup and the optional GitHub Actions template.
+
 ## 0.4.0 development preview: runtime and regression
 
 - Local, time-limited hook tracing for the initiating administrator, with option/post-meta change events and best-effort source origin.
@@ -17,7 +29,7 @@ The existing workspace gains a local-only Sentinel tab for PHP reference discove
 
 **Staging beta. Full WPVibe and Respira feature parity is unfinished.** Use this matrix to decide what you can demonstrate, what still needs a licensed installation and where a different workflow is required. The scope references are the public [WPVibe plugin listing](https://wordpress.org/plugins/vibe-ai/) and [Respira tool catalog](https://www.respira.press/tools). Neither provider is required to operate VibePort.
 
-The bundled guide/TOOLS.md indexes 380 declared operations, including 186 reads and 194 proposal actions. Listing, fetching, creating and editing a record are counted separately. A client sees only tools enabled by site settings, WordPress capabilities, available integrations and its permission to propose edits. These numbers do not measure equivalent coverage. The verification logs cover selected workflows.
+The bundled guide/TOOLS.md indexes 381 declared operations, including 187 reads and 194 proposal actions. Listing, fetching, creating and editing a record are counted separately. A client sees only tools enabled by site settings, WordPress capabilities, available integrations and its permission to propose edits. These numbers do not measure equivalent coverage. The verification logs cover selected workflows.
 
 ## Builder support
 

@@ -1,6 +1,6 @@
 # Sentinel — VibePort change intelligence
 
-**One plugin.** Sentinel is included in the VibePort 0.4.0 development preview as a local admin workspace tab. It is not a standalone installable plugin. Use a disposable/staging site with a restorable backup. The existing VibePort connections, Studio, reviews, proposals and licensing are independent of Sentinel.
+**One plugin.** Sentinel is included in the VibePort 0.6.0 development preview as a local admin workspace tab. It is not a standalone installable plugin. Use a disposable/staging site with a restorable backup. The existing VibePort connections, Studio, reviews, proposals and licensing are independent of Sentinel.
 
 ## Start here
 
@@ -54,7 +54,7 @@ Up to 3,000 PHP files, 512 KiB per source file, 40,000 references per scan, 2,00
 
 The development preview has automated scanner and ACF-audit unit fixtures, fresh WordPress/SQLite integration checks with mocked ACF APIs (including unchanged/changed/new/removed file behavior), and actual WordPress admin page/asset checks. Full licensed ACF Pro, native MySQL/MariaDB, browser interaction, shared hosting performance, security assessment and marketplace release checks remain required.
 
-Next: robust AST/symbol ownership and transitive graph traversal; richer real ACF adapters and confidence tests; real-world browser and checkout regression tests, Git-level change impact and explicit opt-in MCP integration with separate data-scope controls.
+Next: robust AST/symbol ownership and transitive graph traversal; richer real ACF adapters and confidence tests; real-world browser and checkout regression tests, broader dependency mapping and hosting validation.
 
 ## Runtime Monitor (0.4.0)
 
@@ -99,3 +99,54 @@ Test run and release validate return nonzero for failures/blocked evidence, enab
 A development upgrade from the 0.3.0 ZIP was verified on disposable WordPress, preserving an existing review and completed source index. The new runtime trace and request tables are lazy-created. Existing VibePort uninstall removes module-owned options and only the four Sentinel index/trace tables. No source content is sent to MCP or external AI providers.
 
 The tests use PHP 8.1/8.3 WebAssembly, WordPress 6.5/SQLite, a real local authenticated diagnostic request, mocked HTTP responses, mock ACF definitions, and synthetic source fixtures. Native hosting databases, licensed ACF Pro, actual external staging HTTP responses, interactive browser controls and performance need staging validation.
+
+## Git change review (0.5.0)
+
+1. Install the candidate code on an authorized staging copy. Configure assertions in Test Studio and complete a new source scan. Keep the Git checkout and generated report outside the public web root.
+2. From the root of the source repository, run the companion with Python 3.9+ and Git. For a single theme repository, supply its exact WordPress component label.
+
+    ```sh
+    umask 077
+    python3 /path/to/companion/sentinel/changes.py HEAD~1 HEAD --prefix themes/clinic > /private/changes.json
+    ```
+
+    For a plugin use `--prefix plugins/my-plugin`. Omit the prefix for a repository rooted at WordPress or wp-content. Use the actual previous deployment commit instead of HEAD~1 when the deployment contains several commits. The helper compares two committed trees and ignores working copy changes. Renames appear as a deletion and an addition. It exports commit IDs, relative paths, change types and eligible PHP blob hashes. No source, credentials or remote Git connection is required by the plugin.
+3. In **Sentinel → Release Gate → Git change review**, choose the JSON report. Check the verified file count against the original diff. Select **Run full suite with matches first**. The server recomputes candidates and Test Studio shows the run, including the candidate commit and priority count.
+4. Review the full test results. A changed file can contain unchanged calls, removed calls can disappear, and indirect dependencies may be missed. Exact option and post-meta identifiers suggest related tests. ACF keys and names suggest possible post-meta assertions because storage varies. HTTP and post-status tests still run. Only the current file contents are indexed. This analysis does not prove which lines changed or whether the submitted diff is complete.
+
+The helper accepts up to 200 changed paths and hashes regular PHP blobs up to 512 KiB. Analysis reads at most 4,000 reference rows. Reports are limited to 256 KiB. Recreate the report from trusted commits before CI. WordPress compares hashes with its last completed scan and cannot authenticate the report or detect later edits without a rescan.
+
+### WP-CLI and GitHub Actions
+
+```sh
+wp vibeport sentinel scan
+wp vibeport sentinel changes plan --file=/private/changes.json
+wp vibeport sentinel changes check --file=/private/changes.json --policy=standard --min-tests=2
+```
+
+The plan includes paths and test names for local review. The check starts a fresh full run, emits a summary with commit IDs, counts, warnings and reasons, and exits nonzero on blocked evidence or command errors. Standard requires a matching PHP file, all changed PHP files verified, fresh evidence and a passing suite meeting the configured minimum (1–30). Deletions require review. Strict additionally blocks change warnings, including unindexed assets, scan exclusions, dynamic calls and files without candidates. Use the exit status of this command for CI. The general admin gate refers to the latest completed run and does not retain CI-specific thresholds.
+
+An opt-in workflow is in `companion/sentinel/staging-check.yml`. Copy it into `.github/workflows/` in a private deployment repository. Configure a protected staging environment and a dedicated trusted runner labeled `sentinel-staging` with Git, Python, WP-CLI and a local checkout containing both commits. Set absolute paths in environment variables under GitHub Actions variables named `SENTINEL_REPO`, `SENTINEL_WP_ROOT`, and `SENTINEL_HELPER` (the trusted changes.py file). Optional variables are `SENTINEL_PREFIX`, `SENTINEL_POLICY` and `SENTINEL_MIN_TESTS`. Run manually on the default branch with two full commit IDs after staging has been prepared. Never run unreviewed PR code on that runner. No code deployment, production writes or automatic release decisions are performed.
+
+### Optional AI review
+
+Open **Release summary for AI review** under Release Gate to inspect or copy a short brief containing result counts, blockers and coverage warnings. It omits source paths, commit IDs, test names and actual values. Refresh evidence before copying. No external call is made. Sharing the copied text with a provider is a separate choice. MCP summary sharing requires a separate per-client permission.
+
+## Diagnostics (0.6.0)
+
+1. After upgrading, complete a new source scan. The first scan adds callback metadata and rebuilds the index even in incremental mode. Existing test definitions and prior completed results are retained.
+2. Run the full suite in Test Studio. Open **Sentinel → Diagnostics** or **Release Gate → Explain results**. Diagnostics compares the latest completed suite to the previous run with the same definitions. A changed scan, edited suite, ongoing job or evidence older than an hour limits the analysis. Refresh after rescanning and retesting.
+3. Inspect the line references. For example, a failed hours assertion may show a save callback writing the option, where that callback was registered, and a possible trigger in a second file. A reference is a candidate. It cannot establish which code ran. Runtime Monitor can separately show writes to the same selected key recorded between scan completion and the end of the suite. These events may belong to a different post. No retroactive history is collected.
+4. Review each suggested check on a staging copy. The diagnostics feature cannot edit source, repair data, rerun checks or deploy.
+
+Lookup covers the first eight failed or inconclusive option and post-meta assertions, up to eight write/delete sites each and three hook links per site. ACF associations use candidate field names and keys. Hook tracing covers basic global named functions registered through literal add_action/add_filter calls. Class methods, namespaces, nested callbacks, dynamic dispatch, database writes outside recognized APIs and full transitive graphs remain incomplete. Missing references or events do not guarantee safety.
+
+### Connect an assistant
+
+Open **VibePort → Connections → Registered clients** and select **Allow Sentinel access** for a connection you own. Refresh that client's tool list. Ask it to call `sentinel_diagnostics` and distinguish confirmed results from possible causes. The tool has no arguments. Granting proposal privileges alone never enables it. Select **Disable Sentinel access** to revoke the grant immediately. Removing the connection also removes the grant.
+
+Inspect the outgoing summary under **Diagnostics → AI review**. It contains gate state, evidence freshness, result and warning counts, failure categories, test positions, trends, possible writer and hook counts, same-key event counts and fixed suggested checks. File and function names, test names, identifiers, actual values, raw results and trace payloads stay local to this feature. Other VibePort tools have separate permissions.
+
+### Optional direct explanation
+
+On a local, development or staging installation, configure the existing Studio server-side OpenAI key and model. Use HTTPS or a supported local loopback origin. Review the summary, choose **Ask OpenAI to explain** and confirm a single request. If evidence changes, refresh and review it again. VibePort sends the server-generated summary and a fixed prompt to the Responses API with storage disabled in the request. Provider terms and charges can apply. Output is displayed as plain text for human review. Verify hypotheses before making changes. A connected MCP client cannot invoke this paid action.

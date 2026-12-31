@@ -11,7 +11,7 @@ final class Admin {
         if (!self::allowed()) return;
         wp_enqueue_style('vps-admin',plugins_url('assets/sentinel/admin.css',\VibePort\FILE),[],\VibePort\VERSION);
         wp_enqueue_script('vps-admin',plugins_url('assets/sentinel/admin.js',\VibePort\FILE),[],\VibePort\VERSION,true);
-        wp_localize_script('vps-admin','VPS_CONFIG',['root'=>esc_url_raw(rest_url('vibeport/v1/sentinel/')),'nonce'=>wp_create_nonce('wp_rest'),'paused'=>(bool)\VibePort\config()['paused']]);
+        wp_localize_script('vps-admin','VPS_CONFIG',['version'=>\VibePort\VERSION,'root'=>esc_url_raw(rest_url('vibeport/v1/sentinel/')),'nonce'=>wp_create_nonce('wp_rest'),'paused'=>(bool)\VibePort\config()['paused']]);
     }
     public static function allowed(): bool { return \VibePort\role_ok(wp_get_current_user()); }
     public static function routes(): void {
@@ -45,7 +45,17 @@ final class Admin {
         $route('/regression/run','POST',static fn()=>Regression::start());
         $route('/regression/run/(?P<id>[a-fA-F0-9-]{36})/step','POST',static fn($r)=>Regression::step($r['id']));
         $route('/regression/run/(?P<id>[a-fA-F0-9-]{36})/cancel','POST',static fn($r)=>Regression::cancel($r['id']));
+        foreach (['plan','run'] as $action) {
+            $route('/changes/'.$action,'POST',static function($r)use($action) {
+                if (strlen($r->get_body())>Changes::MAX_BYTES) return new \WP_Error('vps_changes','Report exceeds 256 KiB.',['status'=>413]);
+                $report=$r->get_json_params();
+                if (!is_array($report)) return new \WP_Error('vps_changes','Expected a Git report.',['status'=>400]);
+                return $action==='run'?Regression::start($report):Changes::plan($report);
+            });
+        }
         $route('/release','GET',static fn()=>Regression::gate());
+        $route('/diagnostics','GET',static fn()=>Diagnostics::report());
+        $route('/diagnostics/explain','POST',static fn($r)=>Diagnostics::explain((array)$r->get_json_params()));
         $route('/manifest','GET',static fn()=>Manifest::export());
         $route('/manifest/compare','POST',static function($r) {
             if (strlen($r->get_body())>Manifest::MAX_BYTES+1000) return new \WP_Error('vps_manifest','Manifest exceeds upload limit.',['status'=>400]);
