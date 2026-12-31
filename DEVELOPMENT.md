@@ -66,3 +66,6 @@ To expose a specific public WordPress ability, assign VIBEPORT_ABILITIES an asso
 Store secrets in your hosting environment. Set the corresponding PHP constants before WordPress loads. Enable the relevant tools in Settings. The plugin accepts VIBEPORT_OPENAI_KEY and VIBEPORT_OPENAI_MODEL for Studio, VIBEPORT_PEXELS_KEY for stock image searches, VIBEPORT_FIGMA_TOKEN for authorized frame retrieval and an optional VIBEPORT_PSI_KEY for PageSpeed. Never include tokens in briefs or source control. Each provider's terms, account permissions and usage limits apply.
 
 This is an independent staging beta under GPL-2.0-or-later. See vibeport/LICENSE.txt. Native coverage is incomplete. Verify backups, access rules, integration compatibility and the specific commercial workflows you intend to offer before launch.
+
+## Sentinel local QA (0.3.0 feature branch)
+Run from runtime/ after installing the already declared dependencies: `VP_PHP=8.1 node sentinel-tests.mjs` and repeat for 8.3. The suite creates disposable WordPress instances, uses mock ACF functions, creates synthetic theme JSON and checks source indexing, incremental invalidation, cancellation, permissions, and admin tab rendering. Existing `node tests.mjs` remains the regression suite for the VibePort workspace.

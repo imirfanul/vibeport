@@ -7,6 +7,8 @@ Turn a brief into a page draft, adjust a heading on mobile or build an interacti
 [**Download VibePort 0.2.0 for WordPress**](https://raw.githubusercontent.com/imirfanul/vibeport/master/dist/VibePort-0.2.0.zip) · [Features](#features-and-capabilities) · [Install](#installation) · [How it works](#how-vibeport-works) · [Examples](#practical-examples) · [Tool catalog](vibeport/guide/TOOLS.md)
 
 > [!IMPORTANT]
+> **0.3.0 Sentinel development preview (feature branch):** [Download the combined plugin ZIP](dist/VibePort-0.3.0.zip) or read the [Sentinel guide](vibeport/guide/SENTINEL.md). Sentinel is part of the existing VibePort workspace, not a second plugin. The current master/stable beta download above remains 0.2.0 until this branch is reviewed and merged.
+
 > **Version 0.2.0 is a staging beta.** Start on a copy of your site with a restorable backup. Some actions affect published content immediately after approval. Check [builder compatibility](#builder-compatibility) before editing a client site.
 
 | WordPress | PHP | Site | License |

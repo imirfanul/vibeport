@@ -5,7 +5,7 @@ require_once __DIR__.'/studio.php';
 require_once __DIR__.'/visual.php';
 require_once __DIR__.'/views.php';
 
-function tabs(){return ['home'=>'Overview','studio'=>'Studio','visual'=>'Visual editor','command'=>'Run tool','reviews'=>'Reviews','feedback'=>'Feedback','connections'=>'Connections','tools'=>'Tools','activity'=>'Activity','settings'=>'Settings'];}
+function tabs(){return ['home'=>'Overview','studio'=>'Studio','visual'=>'Visual editor','sentinel'=>'Sentinel','command'=>'Run tool','reviews'=>'Reviews','feedback'=>'Feedback','connections'=>'Connections','tools'=>'Tools','activity'=>'Activity','settings'=>'Settings'];}
 function current_tab(){
     $tab=sanitize_key(wp_unslash($_GET['tab']??'home'));return isset(tabs()[$tab])||$tab==='authorize'?$tab:'home';
 }
@@ -119,6 +119,7 @@ add_action('admin_menu',function(){
         $cfg=config();
         if(!empty($cfg['brand'])&&!empty($cfg['accent']))wp_add_inline_style('vibeport','.vp{--teal:'.sanitize_hex_color($cfg['accent']).'}');
         wp_enqueue_script('vibeport',plugins_url('assets/workspace.js',FILE),[],VERSION,true);
+        if(current_tab()==='sentinel') \VibePort\Sentinel\Admin::enqueue();
         if(!empty(config()['webmcp'])&&!config()['paused']&&current_tab()==='tools'){
             wp_localize_script('vibeport','VibePortBrowser',['nonce'=>wp_create_nonce('vbp_browser'),'url'=>admin_url('admin-ajax.php'),'tools'=>array_values(tools(true))]);
         }

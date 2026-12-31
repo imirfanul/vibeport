@@ -1,4 +1,10 @@
-# VibePort 0.2.0 coverage and gaps
+# VibePort coverage and gaps
+
+## 0.3.0 development preview: Sentinel module
+
+The existing workspace gains a local-only Sentinel tab for PHP reference discovery, ACF definitions and standard theme JSON comparison, incremental scan snapshots, source evidence, direct reference maps and hypothetical change impact. See [Sentinel guide](SENTINEL.md) for verified scope and known limitations.
+
+## Existing 0.2.0 feature matrix
 
 **Staging beta. Full WPVibe and Respira feature parity is unfinished.** Use this matrix to decide what you can demonstrate, what still needs a licensed installation and where a different workflow is required. The scope references are the public [WPVibe plugin listing](https://wordpress.org/plugins/vibe-ai/) and [Respira tool catalog](https://www.respira.press/tools). Neither provider is required to operate VibePort.
 
