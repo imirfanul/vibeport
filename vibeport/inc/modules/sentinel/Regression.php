@@ -6,7 +6,7 @@ defined('ABSPATH') || exit;
 final class Regression {
     const TESTS='vbp1_sentinel_test_definitions',JOB='vbp1_sentinel_test_job',HISTORY='vbp1_sentinel_test_history';
     const MAX_TESTS=30,MAX_HISTORY=10,MAX_BODY=65536,RUN_TTL=900;
-    private const TYPES=['http_status','http_contains','http_absent','option_equals','post_meta_equals','post_status'];
+    private const TYPES=['http_status','http_contains','http_absent','option_equals','post_meta_equals','post_status','woo_price','woo_stock','visual_compare'];
     private static function error(string $msg,int $status=400): \WP_Error {return new \WP_Error('vps_regression',$msg,['status'=>$status]);}
     private static function executable() {
         if (!Telemetry::environment())return self::error('Regression execution is restricted to local, development and staging sites.',403);
@@ -26,12 +26,37 @@ final class Regression {
         if (!is_string($p)||strlen($p)>240||!preg_match('/\A\/(?:[A-Za-z0-9_~.-]+\/?)*\z/D',$p)||str_contains($p,'..')||str_contains($p,'//'))return false;
         return !preg_match('~(?:^|/)(?:wp-admin|wp-login\.php|wp-json|xmlrpc\.php|wp-cron\.php|wp-config\.php|wp-content|wp-includes)(?:/|$)~i',$p);
     }
+    private static function price($value): ?string {
+        if (!is_string($value) || !preg_match('/\A[0-9]{1,18}(?:\.[0-9]{1,10})?\z/',$value)) return null;
+        [$whole,$fraction]=array_pad(explode('.',$value),2,'');
+        $fraction=rtrim($fraction,'0');
+        return (ltrim($whole,'0')?:'0').($fraction===''?'':'.'.$fraction);
+    }
     private static function testFrom(array $a): array {
         $name=$a['name']??null;$type=$a['type']??null;
         if(!is_string($name)||trim($name)===''||strlen($name)>100||!is_string($type)||!in_array($type,self::TYPES,true))throw new \InvalidArgumentException('Provide a test name and a supported assertion.');
         $clean=sanitize_text_field($name);if(trim($clean)==='')throw new \InvalidArgumentException('Provide a visible test name.');
         $t=['id'=>wp_generate_uuid4(),'name'=>$clean,'type'=>$type];
-        if(str_starts_with($type,'http_')){
+        if ($type==='woo_price' || $type==='woo_stock') {
+            $id=$a['post_id']??null;
+            if (!is_int($id) || $id<1) throw new \InvalidArgumentException('Enter a positive product or variation ID.');
+            $t['post_id']=$id;
+            if ($type==='woo_stock') {
+                if (!in_array($a['status']??null,['instock','outofstock','onbackorder'],true))
+                    throw new \InvalidArgumentException('Choose a WooCommerce stock status.');
+                $t['expected_status']=$a['status'];
+            } else {
+                $price=self::price($a['expected']??null);
+                if ($price===null) throw new \InvalidArgumentException('Use a nonnegative decimal price without currency or commas.');
+                $t['expected_hash']=self::digest($price);
+            }
+        }elseif($type==='visual_compare'){
+            $limit=$a['basis_points']??null;
+            if (!self::path($a['path']??null) || !is_int($limit) || $limit<0 || $limit>10000)
+                throw new \InvalidArgumentException('Enter a public path and a percentage between 0 and 100.');
+            $t['path']=$a['path'];
+            $t['basis_points']=$limit;
+        }elseif(str_starts_with($type,'http_')){
             $path=$a['path']??null;
             if(!self::path($path))throw new \InvalidArgumentException('Enter a same-site public path such as /locations/ (no query, encoded characters or admin endpoints).');
             $t['path']=$path;
@@ -66,6 +91,19 @@ final class Regression {
             $tests=(array)get_option(self::TESTS,[]);
             if(count($tests)>=self::MAX_TESTS)return self::error('Test limit reached. Remove an existing test.',409);
             $tests[$t['id']]=$t;StateLock::put(self::TESTS,$tests);
+            return self::status();
+        });
+    }
+    public static function importVisual(string $id,array $input) {
+        $allowed=self::executable();
+        if (is_wp_error($allowed)) return $allowed;
+        return StateLock::run('regression',static function()use($id,$input){
+            $tests=get_option(self::TESTS,[]);
+            if (($tests[$id]['type']??'')!=='visual_compare') return self::error('Select a visual comparison test.',404);
+            if ((get_option(self::JOB,[])['status']??'')==='running') return self::error('Finish or cancel the active suite first.',409);
+            try { $tests[$id]['visual']=Visual::measurement($tests[$id],$input); }
+            catch (\InvalidArgumentException $e) { return self::error($e->getMessage()); }
+            StateLock::put(self::TESTS,$tests);
             return self::status();
         });
     }
@@ -132,6 +170,22 @@ final class Regression {
     }
     private static function execute(array $t): array {
         $type=$t['type'];
+        if ($type==='visual_compare') return Visual::evaluate($t);
+        if ($type==='woo_stock' || $type==='woo_price') {
+            if (!function_exists('wc_get_product')) return ['status'=>'inconclusive','message'=>'WooCommerce is unavailable.'];
+            $product=wc_get_product($t['post_id']);
+            if (!$product) return ['status'=>'fail','message'=>'Product or variation was not found.'];
+            if ($type==='woo_stock') {
+                $ok=$product->get_stock_status('edit')===$t['expected_status'];
+            } else {
+                if (!$product->is_type(['simple','variation']))
+                    return ['status'=>'inconclusive','message'=>'Check the price of a simple product or individual variation.'];
+                $price=self::price($product->get_price('edit'));
+                if ($price===null) return ['status'=>'fail','message'=>'Product has no supported price.'];
+                $ok=hash_equals($t['expected_hash'],self::digest($price));
+            }
+            return ['status'=>$ok?'pass':'fail','message'=>$ok?'Product matches the expectation.':'Product differs from the expectation.'];
+        }
         if(str_starts_with($type,'http_')){
             if(!self::path($t['path']))return ['status'=>'inconclusive','message'=>'Path is no longer allowed.'];
             $url=home_url($t['path']);
@@ -190,6 +244,14 @@ final class Regression {
         elseif(($snap['parser']??'')!==Scanner::INDEX_VERSION)$reasons[]='Rebuild the source index after the parser upgrade.';
         elseif(time()-strtotime($snap['finished'])>3600)$reasons[]='Source snapshot is older than one hour.';
         if(!$tests)$reasons[]='No regression tests configured.';
+        $visualExpiry=null; $visualCount=0;
+        foreach ($tests as $test) {
+            if ($test['type']!=='visual_compare') continue;
+            $visualCount++;
+            $visualExpiry=min($visualExpiry??PHP_INT_MAX,Visual::expires($test));
+            if (!Visual::current($test)) $reasons['visual']='A visual test needs a fresh comparison for this site.';
+        }
+        $reasons=array_values($reasons);
         if(!$last)$reasons[]='No completed regression suite.';
         else{
             $reasons=array_merge($reasons,$last['git_blockers']??[]);
@@ -205,6 +267,8 @@ final class Regression {
         $gate=['status'=>$reasons?'blocked':'evidence_passed','reasons'=>$reasons,'warnings'=>$warnings,'scan_id'=>$snap['id']??null,'run_id'=>$last['id']??null,'tests'=>count($tests),'evaluated'=>count($last['results']??[])];
         $gate['can_validate']=Telemetry::environment() && !\VibePort\config()['paused'] && (bool)$tests &&
             (get_option(Jobs::JOB,[])['status']??'')!=='running' && (get_option(self::JOB,[])['status']??'')!=='running';
+        $gate['visual_tests']=$visualCount;
+        $gate['visual_expires']=$visualExpiry;
         $gate['brief']=self::brief($gate,$last['results']??[]);
         return $gate;
     }

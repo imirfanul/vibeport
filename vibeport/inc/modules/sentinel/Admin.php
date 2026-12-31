@@ -42,6 +42,10 @@ final class Admin {
         $route('/regression','GET',static fn()=>Regression::status());
         $route('/regression/tests','POST',static fn($r)=>Regression::create((array)$r->get_json_params()));
         $route('/regression/tests/(?P<id>[a-fA-F0-9-]{36})','DELETE',static fn($r)=>Regression::remove($r['id']));
+        $route('/regression/tests/(?P<id>[a-fA-F0-9-]{36})/visual','POST',static function($r) {
+            if (strlen($r->get_body())>4096) return new \WP_Error('vps_visual','Report exceeds 4 KiB.',['status'=>413]);
+            return Regression::importVisual($r->get_url_params()['id'],(array)$r->get_json_params());
+        });
         $route('/regression/run','POST',static fn()=>Regression::start());
         $route('/regression/run/(?P<id>[a-fA-F0-9-]{36})/step','POST',static fn($r)=>Regression::step($r['id']));
         $route('/regression/run/(?P<id>[a-fA-F0-9-]{36})/cancel','POST',static fn($r)=>Regression::cancel($r['id']));

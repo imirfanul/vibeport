@@ -48,3 +48,14 @@ A controlling site currently accepts 20 configured destinations and eight per ba
 7. Open VibePort Settings and verify the subscription. Verification sends the key and a digest of the home URL to the operator. Successful responses are cached for 15 minutes. A missing or unavailable subscription restricts tools in licensing mode. Release the site from its subscription before moving it to a new domain. Keep independent backups.
 
 There is no automatic account recovery, email fulfillment or refund administration here. Validate live checkout separately, including merchant availability, tax settings, renewal failures, plan changes, cancellations, support and lost-key recovery. Do not collect customer payments until those workflows and the deployment have been independently checked.
+
+### Feed visual results to Sentinel
+
+Capture a fresh baseline with this version of the runner. A check validates the URL and the digest of all three baseline PNGs. Both modes clear the previous `sentinel.json` before starting a capture. The current comparison writes this small summary when both captures cover the full page, each page is at most 10,000 pixels tall, and the final URL matches the supplied URL without queries or fragments. Use a final URL without redirects. Keep the baseline, full screenshot output and accessibility details private.
+
+Import `sentinel.json` in Test Studio or run the following commands with the test UUID and an absolute file path accessible on the staging runner.
+
+    wp vibeport sentinel visual import --test=UUID --file=/private/captures/shop/sentinel.json
+    wp vibeport sentinel staging validate
+
+A successfully completed comparison that detects a regression still writes a summary and returns exit code 2. In CI, preserve that code as a failure even when recording the result in WordPress. Do not import after a runner error. Set VP_MAX_CHANGE to match the Test Studio percentage divided by 100. The plugin evaluates its own limit and overflow, while the optional browser tool handles the page requests, image comparison and accessibility diagnostics.

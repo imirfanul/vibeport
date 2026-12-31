@@ -113,3 +113,16 @@ unset($readChanges);
         'reasons'=>$gate['reasons'],'warnings'=>$gate['warnings']],JSON_PRETTY_PRINT));
     if ($gate['status']!=='evidence_passed') \WP_CLI::halt(1);
 });
+
+\WP_CLI::add_command('vibeport sentinel visual import',static function($args,$assoc) {
+    $path=$assoc['file']??'';
+    $id=$assoc['test']??'';
+    if (!is_string($id) || !wp_is_uuid($id,4) || !is_string($path) || !stream_is_local($path) || !is_file($path) || !is_readable($path))
+        \WP_CLI::error('Provide --test=UUID and --file=/path/to/sentinel.json.');
+    $raw=file_get_contents($path,false,null,0,4097);
+    if (!is_string($raw) || strlen($raw)>4096 || !is_array($input=json_decode($raw,true,8)))
+        \WP_CLI::error('Expected a comparison JSON file up to 4 KiB.');
+    $result=Regression::importVisual($id,$input);
+    if (is_wp_error($result)) \WP_CLI::error($result->get_error_message());
+    \WP_CLI::success('Comparison saved. Run the suite to evaluate it.');
+});

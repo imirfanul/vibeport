@@ -1,6 +1,10 @@
 from playwright.sync_api import sync_playwright
 from pathlib import Path
 import os
+from hashlib import sha256
+from subprocess import run
+artifact=Path(__file__).resolve().parents[1]/'dist/VibePort-0.9.0.zip'
+digest=sha256(artifact.read_bytes()).hexdigest()
 # Disposable loopback installations only. See DEVELOPMENT.md for fixture layout.
 if os.getenv('VPS_DISPOSABLE_TEST')!='1':
     raise SystemExit('This test requires disposable WordPress fixtures.')
@@ -58,6 +62,7 @@ with sync_playwright() as pw:
         assert len(code)==64
         assert api(s,'sign',key=key,challenge=code,run='stale')[0]==409
         field(s,'Production review code').fill(code)
+        field(s,'Release ZIP').set_input_files(artifact)
         click(s,'Sign passing report')
         report=field(s,'Signed report').input_value()
         size(s)
@@ -68,7 +73,9 @@ with sync_playwright() as pw:
         altered=header+'.'+('A' if sig[0]!='A' else 'B')+sig[1:]
         assert api(t,'import',report=altered,revision=status['revision'])[0]==400
         print('PASS stale run, approval before import and altered report rejected')
+        assert api(t,'import',report=report,revision=status['revision'],artifact='0'*64)[0]==409
         field(t,'Signed staging report').fill(report)
+        field(t,'Release ZIP').set_input_files(artifact)
         click(t,'Verify report')
         t.get_by_text('Review status · pending').wait_for()
         size(t)
@@ -76,6 +83,9 @@ with sync_playwright() as pw:
         assert pending['evidence']['tests']==1 and 'challenge' not in pending
         assert api(t,'approve',revision=status['revision'])[0]==409
         assert api(t,'import',report=report,revision=pending['revision'])[0]==409
+        assert pending['evidence']['artifact']==digest
+        assert api(t,'approve',revision=pending['revision'],artifact='0'*64)[0]==409
+        field(t,'Release ZIP').set_input_files(artifact)
         click(t,'Approve evidence')
         t.get_by_text('Review status · approved').wait_for()
         assert view(t)['history'][0]['actor']==1
@@ -87,25 +97,60 @@ with sync_playwright() as pw:
         click(t,'Reject review')
         t.get_by_text('Review status · rejected').wait_for()
         print('PASS manual approval, stale revision, replays, revocation, rejection and actor log')
-        click(t,'Request review')
+        click(t,'Request team review')
         t.get_by_text('Review status · waiting').wait_for()
         field(s,'Production review code').fill(field(t,'One-time review code').input_value())
+        field(s,'Release ZIP').set_input_files(artifact)
         click(s,'Sign passing report')
         latest=field(s,'Signed report').input_value()
         assert report!=latest
         field(t,'Signed staging report').fill(latest)
+        field(t,'Release ZIP').set_input_files(artifact)
         click(t,'Verify report')
         t.get_by_text('Review status · pending').wait_for()
-        from subprocess import run
+        state=view(t)
+        assert state['team'] and not state['can_approve']
+        assert api(t,'approve',revision=state['revision'],artifact=digest,team=False)[0]==403
+        assert not t.get_by_role('button',name='Approve evidence').count()
+        cmd=[os.environ['VPS_PHP'],os.environ['VPS_WP_CLI'],'--path='+str(qa/'prod')]
+        decision=r"""$s=VibePort\Sentinel\Review::status();
+        $r=VibePort\Sentinel\Review::change(['confirm'=>true,'action'=>'approve',
+            'revision'=>$s['revision'],'artifact'=>'__DIGEST__']);
+        if(is_wp_error($r)||$r['status']!=='approved'||$r['approver']===1)exit(1);"""
+        run(cmd+['--user=reviewer','eval',decision.replace('__DIGEST__',digest)],check=True)
+        approved=view(t)
+        assert approved['status']=='approved' and approved['approver']!=state['importer']
+        assert approved['history'][0]['artifact']==digest
+        print('PASS ZIP digest, differing ZIP rejected, self-approval denied and independent approval recorded')
         run([os.environ['VPS_PHP'],os.environ['VPS_WP_CLI'],'--path='+str(qa/'prod'),'eval',"""$s=get_option('vbp1_sentinel_review');$s['expires']=time()-1;update_option('vbp1_sentinel_review',$s);"""],check=True)
         assert view(t)['status']=='expired' and api(t,'approve',revision=view(t)['revision'])[0]==409
+        click(t,'Refresh evidence')
+        t.get_by_text('Review status · expired').wait_for()
         click(t,'Unpair staging')
         field(t,'Trusted staging public key').wait_for()
         assert 'key' not in view(t)
         click(s,'Rotate signing key')
         s.get_by_text('Review updated.',exact=False).wait_for()
         assert field(s,'Staging public key').input_value()!=key
+        click(s,'Test Studio')
+        s.locator('#vps-app .vps-form-grid select').first.select_option('woo_price')
+        field(s,'Product or variation ID').fill('12')
+        field(s,'Stored active price (e.g. 19.95)').fill('14.95')
+        size(s)
+        s.locator('#vps-app .vps-form-grid select').first.select_option('visual_compare')
+        field(s,'Test name').fill('Visual QA')
+        click(s,'Save assertion')
+        import json, time
+        comparison={'schema':'vibeport-visual-1','page':'http://127.0.0.1:18775/','captured':int(time.time()),
+            'baseline':'c'*64,'devices':[{'width':w,'changed':2,'pixels':10000,'overflow':0} for w in (390,820,1440)]}
+        field(s,'Import sentinel.json').set_input_files({'name':'sentinel.json','mimeType':'application/json','buffer':json.dumps(comparison).encode()})
+        s.get_by_text('Comparison saved.',exact=False).wait_for()
+        size(s)
         assert not errors,errors
         print('PASS expiry, unpair, key rotation, Chromium 1280 and 390')
+    except Exception:
+        print('Test page errors',errors)
+        print(s.locator('#vps-app').inner_text()[-800:])
+        raise
     finally:
         b.close()

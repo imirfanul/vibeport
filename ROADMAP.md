@@ -8,16 +8,23 @@ VibePort is **one WordPress plugin**. This roadmap describes Sentinel modules in
 | ACF definitions & incremental analysis | Implemented | Key/name references, standard theme JSON differences, ambiguous selectors, SHA-256 reuse, cancellation |
 | Direct dependency map & Impact Lab | Implemented, limited coverage | Direct reference map and bounded upstream hook traversal. AST ownership, wrappers and dynamic calls remain |
 | Runtime intelligence & change history | Initial implementation complete | Opt-in selected hook entries, option/post-meta actions, bounded history and best-effort origin; full profiling, raw SQL and broader metadata remain |
-| Regression studio | Initial implementation complete | HTTP status/text, post status and scalar assertions, run history, pause/resume; browser, form and WooCommerce tests remain |
-| Deployment intelligence | Initial implementation complete | Git blob verification, prioritized full suites, CLI policies and staging workflow template. Manual signed staging reviews supported. Hosted workflow execution and live deployment orchestration remain |
+| Regression studio | Initial implementation complete | HTTP, post status, scalar, WooCommerce price and stock assertions, visual measurements and history. Browser journeys, forms and checkout remain |
+| Deployment intelligence | Initial implementation complete | Git blob verification, prioritized full suites, CLI policies and staging workflow template. Signed staging reviews bind a ZIP digest and support a second administrator. Hosted workflow execution and live deployment orchestration remain |
 | AI/MCP intelligence | Initial implementation complete | Local findings, per-client MCP summary and optional OpenAI explanations. Broader AI quality evaluation remains |
 | Commercial hardening | Started | Broader MySQL/MariaDB matrix, licensed ACF Pro, shared-host browser QA, security review, pricing and marketplace submission |
+
+## 0.9.0 implementation progress
+
+- Verify the selected ZIP at import and approval. Require independent approval per request or across the receiving installation.
+- Compare stored WooCommerce prices and availability on staging. No order, customer or payment data is required.
+- Evaluate three viewport measurements with a pinned baseline and an expiry. The optional browser runner and WP-CLI can automate comparison and import.
+- Build the plugin with normalized metadata and verify the release against the shipped source. The browser digest cannot prove the installed files came from that ZIP.
 
 ## 0.8.0 implementation progress
 
 - Impact Lab follows simple class callbacks. Git planning uses upstream hook evidence and the most recent outcome for the same test ID.
 - Administrators can pin a staging public key, request a signed passing report and explicitly approve, reject or revoke that evidence on a separate installation. No automated deployment.
-- A review is advisory. It cannot verify an artifact, prove a deployment or assert that the staging site is still unchanged.
+- The original 0.8.0 report described a test run without an artifact digest. Regenerate it after upgrading.
 
 ## 0.7.0 implementation progress
 
@@ -44,8 +51,8 @@ VibePort is **one WordPress plugin**. This roadmap describes Sentinel modules in
 - Test provider output quality, permissions and compatibility on additional staging installations.
 - Extend the dependency map to indirect calls and improve test selection using previous scan evidence.
 - Validate the private staging workflow with authorized infrastructure and real ACF Pro fixtures.
-- Bind signed reviews to a release artifact and support a second reviewer with a separate role.
+- Add a dedicated reviewer role, verify installed files against the approved package and test complete cart and checkout journeys without taking payments.
 
 ## Release status
 
-0.8.0 remains a development preview for disposable or authorized staging sites. Marketplace validation remains pending.
+0.9.0 remains a development preview for disposable or authorized staging sites. Marketplace validation remains pending.

@@ -5,7 +5,7 @@ defined('ABSPATH') || exit;
 /** Offline, one-way evidence transfer. Never contacts another site or deploys code. */
 final class Review {
     private const KEY='vbp1_sentinel_signer', STATE='vbp1_sentinel_review';
-    private const PREFIX='vibeport-staging-v1.';
+    private const PREFIX='vibeport-staging-v2.';
     private const TTL=3600;
 
     private static function error(string $msg,int $status=409): \WP_Error {
@@ -20,17 +20,29 @@ final class Review {
 
     private static function pair(string $seed): string {
         // A database copy alone does not carry a usable signing key to another site.
-        $material=hash_hmac('sha256',self::PREFIX.home_url().'.'.$seed,wp_salt('auth'),true);
+        // Keep existing 0.8 signer identities while changing the signed report format.
+        $material=hash_hmac('sha256','vibeport-staging-v1.'.home_url().'.'.$seed,wp_salt('auth'),true);
         return sodium_crypto_sign_seed_keypair($material);
     }
 
     private static function read(): array {
         $state=get_option(self::STATE,[]);
         if (($state['site']??'')!==hash('sha256',home_url())) return ['revision'=>'','history'=>[]];
+        // A legacy approval has no ZIP digest. Keep the trust pin and history only.
+        if (($state['format']??null)!==2 && !empty($state['key'])) {
+            $state=['revision'=>$state['revision'],'history'=>$state['history'],'status'=>'paired','key'=>$state['key']];
+        }
+        if (self::teamRequired() && $state['status']==='approved' && empty($state['team'])) {
+            $state['status']='expired';
+        }
         if (($state['expires']??0)<=time() && in_array($state['status'],['waiting','pending','approved'],true)) {
             $state['status']='expired';
         }
         return $state;
+    }
+
+    private static function teamRequired(): bool {
+        return defined('VIBEPORT_REQUIRE_SECOND_ADMIN') && VIBEPORT_REQUIRE_SECOND_ADMIN;
     }
 
     public static function status(): array {
@@ -39,6 +51,10 @@ final class Review {
         if ($mode==='production') {
             $state=self::read();
             unset($state['site']);
+            $view['team_required']=self::teamRequired();
+            $view['independent']=self::teamRequired() || !empty($state['team']);
+            $view['can_approve']=!$view['independent'] || !in_array(get_current_user_id(),
+                [$state['requester']??0,$state['importer']??0],true);
             return $view+$state;
         }
         if ($mode==='staging' && $view['available']) {
@@ -88,11 +104,13 @@ final class Review {
             ($scan['id']??'')!==$snap['id'] || ($scan['status']??'')!=='complete' ||
             ($run['id']??'')!==$last['id'] || ($run['status']??'')!=='complete')
             return self::error('Run validation and refresh the passing evidence before signing.');
-        $expires=min(strtotime($snap['finished']),$last['finished'])+self::TTL;
+        if (!self::hex($p['artifact']??null)) return self::error('Select a release ZIP to sign.',400);
+        $expires=min(min(strtotime($snap['finished']),$last['finished'])+self::TTL,$gate['visual_expires']??PHP_INT_MAX);
         if ($expires<=time()) return self::error('Evidence expired. Validate again.');
         $payload=['challenge'=>$p['challenge'],'scan'=>$snap['id'],'run'=>$last['id'],'tests'=>$gate['tests'],
             'issued'=>time(),'expires'=>$expires,'limited'=>!empty($snap['limited'])||!empty($snap['skips']),
-            'git'=>$last['git_head']??null,'git_warnings'=>count($last['git_warnings']??[])];
+            'git'=>$last['git_head']??null,'git_warnings'=>count($last['git_warnings']??[]),
+            'artifact'=>$p['artifact'],'visual_tests'=>$gate['visual_tests']];
         $message=self::PREFIX.base64_encode(wp_json_encode($payload));
         $key=sodium_crypto_sign_secretkey(self::pair(get_option(self::KEY)));
         return ['report'=>$message.'.'.base64_encode(sodium_crypto_sign_detached($message,$key))];
@@ -109,10 +127,12 @@ final class Review {
         $body=base64_decode($parts[1],true);
         $data=$body===false?null:json_decode($body,true,4);
         // Strict allowlist even for a trusted staging signer.
-        if (!is_array($data) || array_keys($data)!==['challenge','scan','run','tests','issued','expires','limited','git','git_warnings'] ||
+        if (!is_array($data) || array_keys($data)!==['challenge','scan','run','tests','issued','expires','limited','git','git_warnings','artifact','visual_tests'] ||
+            !self::hex($data['artifact']) || !is_int($data['visual_tests']) || $data['visual_tests']<0 ||
+            !is_int($data['tests']) || $data['tests']<1 || $data['tests']>Regression::MAX_TESTS ||
+            $data['visual_tests']>$data['tests'] ||
             $data['challenge']!==$s['challenge'] || !is_string($data['scan']) || !wp_is_uuid($data['scan'],4) ||
             !is_string($data['run']) || !wp_is_uuid($data['run'],4) ||
-            !is_int($data['tests']) || $data['tests']<1 || $data['tests']>Regression::MAX_TESTS ||
             !is_bool($data['limited']) || !is_int($data['git_warnings']) || $data['git_warnings']<0 ||
             ($data['git']!==null && (!is_string($data['git']) || !preg_match('/\A(?:[a-f0-9]{40}|[a-f0-9]{64})\z/',$data['git']))) ||
             !is_int($data['issued']) || !is_int($data['expires']) || $data['issued']>time()+60 ||
@@ -128,7 +148,10 @@ final class Review {
             $s['key']=$p['key'];
             $s['status']='paired';
         } elseif ($op==='request' && in_array($status,['paired','expired','revoked','rejected'],true)) {
-            unset($s['evidence']);
+            if (!is_bool($p['team']??false)) return self::error('Invalid review policy.',400);
+            unset($s['evidence'],$s['importer'],$s['approver']);
+            $s['team']=self::teamRequired() || !empty($p['team']);
+            $s['requester']=get_current_user_id();
             $s['status']='waiting';
             $s['challenge']=bin2hex(random_bytes(32));
             $s['created']=time();
@@ -136,11 +159,21 @@ final class Review {
         } elseif ($op==='import' && $status==='waiting') {
             $data=self::verify($s,$p['report']??null);
             if (is_wp_error($data)) return $data;
+            if (($p['artifact']??null)!==$data['artifact']) return self::error('The ZIP differs from the signed file. Check the release package.');
+            $s['team']=$s['team'] || self::teamRequired();
+            $s['importer']=get_current_user_id();
             $s['evidence']=$data;
             $s['expires']=min($s['expires'],$data['expires']);
             $s['status']='pending';
             unset($s['challenge']);
         } elseif ($op==='approve' && $status==='pending' && $s['expires']>time()) {
+            if (!self::hex($p['artifact']??null) || $p['artifact']!==($s['evidence']['artifact']??null))
+                return self::error('Select the same release ZIP again before approval.');
+            $actor=get_current_user_id();
+            if ((self::teamRequired() || $s['team']) && in_array($actor,[$s['requester'],$s['importer']],true))
+                return self::error('Another administrator must approve this review.',403);
+            $s['team']=$s['team'] || self::teamRequired();
+            $s['approver']=$actor;
             $s['status']='approved';
         } elseif ($op==='reject' && in_array($status,['waiting','pending'],true)) {
             unset($s['challenge']);
@@ -150,10 +183,12 @@ final class Review {
         } elseif ($op==='unpair' && $status!=='unpaired') {
             $s=['status'=>'unpaired','history'=>$s['history']];
         } else return self::error('Check the key, environment and latest review state.');
+        $s['format']=2;
         $s['site']=hash('sha256',home_url());
         $s['revision']=wp_generate_uuid4();
         array_unshift($s['history'],['at'=>time(),'actor'=>get_current_user_id(),'action'=>$op,
-            'run'=>$s['evidence']['run']??null,'key'=>substr($s['key']??'',0,12)]);
+            'run'=>$s['evidence']['run']??null,'artifact'=>$s['evidence']['artifact']??null,
+            'team'=>$s['team']??false,'key'=>substr($s['key']??'',0,12)]);
         $s['history']=array_slice($s['history'],0,20);
         StateLock::put(self::STATE,$s);
         return self::status();

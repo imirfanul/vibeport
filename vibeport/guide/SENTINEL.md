@@ -1,6 +1,6 @@
 # Sentinel — VibePort change intelligence
 
-**One plugin.** Sentinel is included in the VibePort 0.8.0 development preview as a local admin workspace tab. It is not a standalone installable plugin. Use a disposable/staging site with a restorable backup. The existing VibePort connections, Studio, reviews, proposals and licensing are independent of Sentinel.
+**One plugin.** Sentinel is included in the VibePort 0.9.0 development preview as a local admin workspace tab. It is not a standalone installable plugin. Use a disposable/staging site with a restorable backup. The existing VibePort connections, Studio, reviews, proposals and licensing are independent of Sentinel.
 
 ## Start here
 
@@ -175,17 +175,36 @@ After upgrading to 0.8.0, run a new scan. The first scan rebuilds older indexes.
 
 In Release Gate, load a Git report. A verified file with a direct selector match takes priority over a matching hook registration or emitter discovered upstream. Within each group, a failed or inconclusive result from the most recent completed run takes priority. Matching uses the saved test ID. Every test still runs once. Inspect the hook name and level in the report and confirm the path in Impact Lab. Only verified current PHP files contribute matches.
 
+## WooCommerce assertions
+
+In **Test Studio** choose **WooCommerce price** or **WooCommerce stock status**. Use the numeric product or variation ID on this installation. Price checks compare the stored active price for simple products or individual variations in store currency, without formatting, taxes, customer discounts or checkout rules. Enter a decimal such as `19.95`. The expected price is stored as a keyed hash. Stock checks compare the stored in-stock, out-of-stock or on-backorder state. These read-only checks do not place orders. Missing products fail. Missing WooCommerce or unsupported price types are inconclusive. Either outcome blocks the gate.
+
+## Visual comparison
+
+Create a **Visual comparison** test with a same-site public path and the maximum percentage of changed pixels. A 2% limit accepts exactly 2% at each width. Horizontal overflow always fails. The optional Node and Chromium companion runs outside WordPress. In the repository's `service/` directory install the locked dependencies with `npm ci --ignore-scripts` and install the browser with `npx playwright install chromium`. Use only authorized, non-sensitive public pages.
+
+1. Run `node capture.mjs https://staging.example/shop/ ./captures/shop baseline` before the change. Use one private directory per page.
+2. After the change, run `node capture.mjs https://staging.example/shop/ ./captures/shop check`. Review the local PNG diffs and accessibility findings. The browser compares widths of 390, 820 and 1440 pixels. The command's own exit threshold is independent of the test's saved percentage.
+3. In **Test Studio**, import the resulting `sentinel.json` on the matching test. The first import pins the baseline image digest. Later imports require the same baseline, exact URL and a newer capture. Create a new test to deliberately change the approved baseline.
+4. Run the suite or validate staging. A missing or expired comparison is inconclusive. Each comparison expires after one hour and importing a new one invalidates the previous suite. Recheck after every page change. Validation evaluates imported numbers and does not launch a browser.
+
+For automation, use the test UUID displayed in the configured suite and run `wp vibeport sentinel visual import --test=UUID --file=/private/captures/shop/sentinel.json` followed by `wp vibeport sentinel staging validate`. The import accepts only comparison summaries up to 4 KiB. Screenshots stay outside WordPress. Treat the runner and its results as trusted inputs. The JSON is not authenticated independently, so a modified file can misrepresent results.
+
 ## Signed staging reviews
 
 Use two isolated installations for this preview. One must be configured as `staging` and the other as `production` in WordPress. Use different site URLs, unique WordPress salts, private backups and trusted administrator sessions over HTTPS. Both need the native PHP sodium extension. Local and development environments still support validation. The signing controls only appear on staging. Never relabel a live site to run tests.
 
 1. Open **VibePort → Sentinel → Release Gate** on staging. Select **Create signing key**. Copy the public key directly from the trusted dashboard.
-2. On the production simulation, verify all 64 characters using a trusted channel, then **Pair staging** and **Request review**. Transfer the one-time review code to the staging administrator.
+2. On the production simulation, verify all 64 characters using a trusted channel, then **Pair staging**. Choose **Request review** for solo review or **Request team review** to require an independent administrator. Transfer the one-time review code to the staging administrator.
 3. Create assertions in **Test Studio** and **Validate staging**. To include a Git head, use a fresh scan and the Git report’s full-suite action instead. The ordinary validation flow has no Git identity.
-4. Paste the code on staging. Choose **Sign passing report** and copy the signed text privately to the reviewer. The code binds this report to one request. A still-fresh earlier run can be signed for a new request.
-5. On the production simulation, paste it under **Signed staging report** and choose **Verify report**. Review the original tests and any coverage warnings on staging. Choose **Approve evidence** or **Reject review**. Approval records an administrator decision on this report only. The local production test gate remains blocked by design.
+4. Paste the code on staging. Select the release ZIP that you tested. Choose **Sign passing report** and copy the signed text privately to the reviewer. The code binds this report to one request. A still-fresh earlier run can be signed for a new request.
+5. On the production simulation, paste it under **Signed staging report**, select the independently obtained release ZIP and choose **Verify report**. Review the original tests and any coverage warnings on staging. To approve, select the ZIP again and choose **Approve evidence**. Use **Reject review** to decline it. Approval records an administrator decision on this report only. The local production test gate remains blocked by design.
 6. Use **Revoke approval** to withdraw a decision or **Unpair staging** to invalidate the review and remove trust. Key rotation on staging cannot notify the other site. Unpair the old key there and verify the new key before pairing again. Repeat after a URL or salt change, site restore or suspected compromise.
 
-The request and the scan and test evidence each expire after one hour. The earliest expiry wins. There is no background connection, remote access, content transfer or deployment. The signature authenticates a statement from the paired signer. A compromised signer can make false claims. Verify code and data separately. The report cannot detect later changes or withdrawals on staging, establish production parity or prove which artifact is deployed.
+Both installations must run 0.9.0 for the new report format. Upgrading from 0.8.0 preserves the signing identity, trusted key and history, but older approvals and pending reviews must be requested again. The browser hashes ZIPs up to 64 MiB using Web Crypto over HTTPS or loopback. Only the digest is sent. The match establishes byte identity between the selected files. A human must still confirm what was installed and tested.
 
-The report includes a random request code, scan and run IDs, test count, timestamps, coverage flag, optional Git head and Git warning count. It is signed, not encrypted. Keep it private. The signing identity uses a random non-autoloaded option with the staging URL and WordPress auth salt. Production stores the public key, current review and up to 20 local activity entries with admin IDs, timestamps, action names, key prefixes and run IDs where available. Expired records remain historical. Uninstall removes the module options. No key material or review actions are exposed through the assistant tools.
+Team review requires an administrator on the receiving site who neither requested the review nor imported its report. Have the requester import it too if only two administrators are available. To enforce this policy on every request set `define('VIBEPORT_REQUIRE_SECOND_ADMIN', true);` in the receiving site's wp-config.php. The staging and receiving accounts are independent. A shared administrator account cannot provide independent review.
+
+The request, scan, test evidence and any imported visual measurements each expire after one hour. The earliest expiry wins. There is no background connection, remote access, content transfer or deployment. The signature authenticates a statement from the paired signer. A compromised signer can make false claims. Verify code and data separately. The report cannot detect later changes or withdrawals on staging, establish production parity or prove which artifact is deployed.
+
+The report includes a random request code, scan and run IDs, test and visual counts, ZIP digest, timestamps, coverage flag, optional Git head and Git warning count. It is signed, not encrypted. Keep it private. The signing identity uses a random non-autoloaded option with the staging URL and WordPress auth salt. Production stores the public key, current review and up to 20 local activity entries with admin IDs, timestamps, action names, ZIP digests, team policy, key prefixes and run IDs where available. Expired records remain historical. Uninstall removes the module options. No key material or review actions are exposed through the assistant tools.
