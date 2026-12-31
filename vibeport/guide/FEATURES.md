@@ -1,5 +1,14 @@
 # VibePort coverage and gaps
 
+## 0.4.0 development preview: runtime and regression
+
+- Local, time-limited hook tracing for the initiating administrator, with option/post-meta change events and best-effort source origin.
+- No-code regression suite, cancellation/resume, result history and privacy-conscious scalar assertions.
+- Evidence-based release readiness with machine-readable WP-CLI exit status.
+- Metadata-only comparison of two authorized environment source snapshots.
+
+See [Sentinel](SENTINEL.md) for limits and required testing.
+
 ## 0.3.0 development preview: Sentinel module
 
 The existing workspace gains a local-only Sentinel tab for PHP reference discovery, ACF definitions and standard theme JSON comparison, incremental scan snapshots, source evidence, direct reference maps and hypothetical change impact. See [Sentinel guide](SENTINEL.md) for verified scope and known limitations.

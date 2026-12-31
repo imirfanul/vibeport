@@ -8,7 +8,7 @@ foreach(['vbp1_','_transient_vbp1_','_transient_timeout_vbp1_'] as $prefix){
 }
 
 // Sentinel-owned tables only; existing VibePort option cleanup covers module options.
-foreach(['vbp1_sentinel_refs','vbp1_sentinel_files'] as $suffix){
+foreach(['vbp1_sentinel_refs','vbp1_sentinel_files','vbp1_sentinel_trace_sessions','vbp1_sentinel_trace_requests'] as $suffix){
     $table=$wpdb->prefix.$suffix;
     $wpdb->query("DROP TABLE IF EXISTS `".str_replace('`','``',$table)."`");
 }

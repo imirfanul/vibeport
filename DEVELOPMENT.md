@@ -69,3 +69,19 @@ This is an independent staging beta under GPL-2.0-or-later. See vibeport/LICENSE
 
 ## Sentinel local QA (0.3.0 feature branch)
 Run from runtime/ after installing the already declared dependencies: `VP_PHP=8.1 node sentinel-tests.mjs` and repeat for 8.3. The suite creates disposable WordPress instances, uses mock ACF functions, creates synthetic theme JSON and checks source indexing, incremental invalidation, cancellation, permissions, and admin tab rendering. Existing `node tests.mjs` remains the regression suite for the VibePort workspace.
+
+## 0.4.0 runtime, regression and manifest QA
+
+From runtime/ after installing the already declared dependencies:
+
+```sh
+VP_PHP=8.1 node sentinel-runtime-tests.mjs
+VP_PHP=8.3 node sentinel-runtime-tests.mjs
+VP_PHP=8.3 node sentinel-upgrade-tests.mjs
+VP_PHP=8.3 VP_ENVIRONMENT=production node sentinel-upgrade-tests.mjs
+VP_PHP=8.3 node sentinel-tests.mjs
+VP_PHP=8.3 node tests.mjs
+node --check ../vibeport/assets/sentinel/admin.js
+```
+
+The runtime fixture uses an actual anonymous/admin request to a disposable WordPress instance. All public-page HTTP assertions use an injected response fixture; no external traffic. Upgrade QA starts with the committed 0.3.0 distribution and verifies existing records remain after loading 0.4.0. Do not copy test fixtures into a live WordPress document root.

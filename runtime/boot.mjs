@@ -8,7 +8,7 @@ export async function boot(){
  const req=await bootWordPressAndRequestHandler({
    createPhpRuntime:()=>loadNodeRuntime(version,{emscriptenOptions:{processId:++pid}}),
    siteUrl:'https://vibeport.test',phpVersion:version,maxPhpInstances:1,
-   constants:{WP_DEBUG:true,WP_DEBUG_DISPLAY:true,DISABLE_WP_CRON:true,WP_HTTP_BLOCK_EXTERNAL:true,WP_ENVIRONMENT_TYPE:'local'},
+   constants:{WP_DEBUG:true,WP_DEBUG_DISPLAY:true,DISABLE_WP_CRON:true,WP_HTTP_BLOCK_EXTERNAL:true,WP_ENVIRONMENT_TYPE:process.env.VP_ENVIRONMENT||'local'},
    wordPressZip:file('node_modules/@wp-playground/wordpress-builds/src/wordpress/wp-6.5.zip'),
    sqliteIntegrationPluginZip:file('node_modules/@wp-playground/cli/sqlite-database-integration.zip')
  })
