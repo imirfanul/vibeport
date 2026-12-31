@@ -1,7 +1,7 @@
 === VibePort — AI Workspace ===
 Requires at least: 6.5
 Requires PHP: 8.1
-Stable tag: 0.2.0
+Stable tag: 0.3.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -13,9 +13,9 @@ An independent beta for staging. Use the local workspace, a compatible MCP assis
 
 == Installation ==
 
-1. Upload VibePort-0.2.0.zip on an isolated staging site. Activate it as an administrator. Use a single site with HTTPS.
+1. Upload VibePort-0.3.0.zip on an isolated staging site. Activate it as an administrator. Use a single site with HTTPS.
 2. Open VibePort in the admin menu and select Try a sample draft.
-3. Read guide/START-HERE.md, guide/FEATURES.md and guide/TOOLS.md. Start with the minimum permissions you need.
+3. Read guide/START-HERE.md, guide/FEATURES.md, guide/TOOLS.md and guide/SENTINEL.md. Start with the minimum permissions you need.
 
 == External services ==
 
@@ -29,7 +29,13 @@ Software directory and installation tools use WordPress.org and the WordPress up
 
 Independent mode is the default. If an operator configures licensing, verification sends a site URL digest and the license credential to that operator's server. Optional checkout and billing use Stripe on that service. See https://stripe.com/legal and https://stripe.com/privacy . Check the operator's additional terms before use.
 
+== Sentinel module ==
+Sentinel is local to the existing VibePort admin workspace. It indexes supported PHP references, captures ACF definitions, compares standard active-theme ACF JSON, and reports potential change impact. Incremental scans reuse unchanged content hashes. Source files are never executed or modified by Sentinel. Module-owned indexes and options are stored in the local database; no source or reports are automatically sent to MCP or AI services. Read guide/SENTINEL.md for scope, privacy, limits and staging-only testing.
+
 == Changelog ==
+
+= 0.3.0 development preview =
+Integrates Sentinel into the existing workspace with incremental scans, ACF inventory and definition audit, impact reports, source evidence, local admin session permissions and WP-CLI.
 
 = 0.2.0 =
 Adds a tool runner and Studio workflows, visual editing, builder integrations, design presets, mini apps, guest reviews, site management, commerce and optional agency tools. The feature matrix describes tested paths, limits and missing features.

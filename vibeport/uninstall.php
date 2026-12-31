@@ -6,3 +6,9 @@ foreach(['vbp1_','_transient_vbp1_','_transient_timeout_vbp1_'] as $prefix){
     $names=$wpdb->get_col($wpdb->prepare("SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s",$wpdb->esc_like($prefix).'%'));
     foreach($names as $name)if(str_starts_with($name,$prefix))delete_option($name);
 }
+
+// Sentinel-owned tables only; existing VibePort option cleanup covers module options.
+foreach(['vbp1_sentinel_refs','vbp1_sentinel_files'] as $suffix){
+    $table=$wpdb->prefix.$suffix;
+    $wpdb->query("DROP TABLE IF EXISTS `".str_replace('`','``',$table)."`");
+}

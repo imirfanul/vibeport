@@ -1,11 +1,11 @@
-# VibePort 0.2.0
+# VibePort 0.3.0 development preview
 
 **Independent WordPress beta for staging.** VibePort runs inside your own site. WPVibe and Respira accounts are unnecessary. The plugin works on its own with no Node, Composer, payment server or AI key. A connected assistant or an API account supplies AI generation. Full feature parity and production readiness remain open.
 
 ## Install on a staging site
 
 1. Start with a restorable copy of one WordPress site. Use WordPress 6.5 or later, PHP 8.1 or later, an administrator account and HTTPS.
-2. Go to **WordPress Admin → Plugins → Add Plugin → Upload Plugin**. Choose **VibePort-0.2.0.zip**. Install and activate it on that site. If updating 0.1.0, back up, finish pending reviews and use WordPress’s plugin replacement flow. Keep the toolkit outside the web root. Network activation is unsupported.
+2. Go to **WordPress Admin → Plugins → Add Plugin → Upload Plugin**. Choose **VibePort-0.3.0.zip**. Install and activate it on that site. If updating an earlier VibePort version, back up, finish pending reviews and use WordPress’s plugin replacement flow. Keep the toolkit outside the web root. Network activation is unsupported.
 3. Open **VibePort → Overview → Try a sample draft**. This creates a pending local review, without sending a request to an AI service.
 4. In **Reviews**, inspect the text and markup. Choose **Create draft** and open the result. Publishing is a separate action for this sample.
 5. Return to its review and select **Move draft to Trash**. This needs an unchanged draft, enabled Trash and no conflicting editor lock.
@@ -126,3 +126,6 @@ Choose a model accessible to the API project that supports Responses API JSON mo
 - A staging test is important for composer-based hosting, external caches, builder metadata, WooCommerce pricing rules and third-party plugins. Clear the relevant builder or page cache after testing a change. Compare the live editor, frontend and mobile layout.
 
 See the feature matrix for tested scope and missing functionality. This is an independent implementation with no endorsement from any referenced product.
+
+## Sentinel
+Open the **Sentinel** tab in this same VibePort workspace to scan PHP references and analyze the possible impact of changing a field, option or hook. See [Sentinel module](SENTINEL.md). No second plugin or AI service is required.

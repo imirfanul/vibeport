@@ -28,6 +28,7 @@ function admin_view(){
       try{
         switch($tab){
             case 'visual':visual_view();break;
+            case 'sentinel':\VibePort\Sentinel\Admin::render();break;
             case 'feedback':feedback_view();break;
             case 'command':command_view($result);break;
             case 'home':overview_view($jobs,$pending);break;

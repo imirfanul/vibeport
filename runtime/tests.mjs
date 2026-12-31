@@ -28,7 +28,7 @@ try {
  }
  await run("<?php require '/wordpress/wp-load.php'; require_once ABSPATH.'wp-admin/includes/plugin.php'; wp_set_current_user(1); $ok=activate_plugin('vibeport/vibeport.php'); if(is_wp_error($ok)) wp_die($ok); echo 'Activation OK • PHP '.PHP_VERSION.' + WP '.$GLOBALS['wp_version'];");
  await run(readFileSync('suite.php','utf8'));
- for (const page of ["home","command","visual","feedback","connections","studio","reviews","tools","activity","settings","preview"]) writeFileSync("render-"+page+".html",php.readFileAsText("/tmp/vbp-"+page+".html"));
+ for (const page of ["home","command","visual","sentinel","feedback","connections","studio","reviews","tools","activity","settings","preview"]) writeFileSync("render-"+page+".html",php.readFileAsText("/tmp/vbp-"+page+".html"));
  for(const k of ["shortcode_plugin","block_theme"])writeFileSync(k+".zip",php.readFileAsBuffer("/tmp/"+k+".zip"));
  await checkHttp(req,php);
  await stdioTest(req,php);
