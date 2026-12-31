@@ -76,15 +76,26 @@ final class Regression {
             unset($tests[$id]);StateLock::put(self::TESTS,$tests);return self::status();
         });
     }
-    public static function start() {
+    public static function start(?array $changes=null) {
         $allowed=self::executable();if(is_wp_error($allowed))return $allowed;
-        return StateLock::run('regression',static function(){
+        return StateLock::run('regression',static function()use($changes){
             $old=(array)get_option(self::JOB,[]);
             if(($old['status']??'')==='running'&&(int)$old['expires']>time())return self::error('Resume or cancel the active test run first.',409);
             $tests=(array)get_option(self::TESTS,[]);
             if(!$tests)return self::error('Create at least one assertion first.');
             $snap=get_option(Jobs::SNAP,[]);
-            $job=['id'=>wp_generate_uuid4(),'status'=>'running','created'=>time(),'expires'=>time()+self::RUN_TTL,'processed'=>0,'total'=>count($tests),'tests'=>array_values($tests),'suite_version'=>self::version($tests),'scan_id'=>$snap['id']??null,'results'=>[]];
+            $ordered=$tests;
+            $context=[];
+            if ($changes!==null) {
+                $plan=Changes::plan($changes);
+                if (is_wp_error($plan)) return $plan;
+                if ($plan['scan_id']!==($snap['id']??null)) return self::error('Scan changed. Retry analysis.',409);
+                $first=array_fill_keys(array_column($plan['priority'],'id'),true);
+                $ordered=array_intersect_key($tests,$first)+$tests;
+                $context=['git_head'=>$plan['head'],'git_base'=>$plan['base'],'prioritized'=>count($first),
+                    'git_blockers'=>$plan['blockers'],'git_warnings'=>$plan['warnings']];
+            }
+            $job=$context+['id'=>wp_generate_uuid4(),'status'=>'running','created'=>time(),'expires'=>time()+self::RUN_TTL,'processed'=>0,'total'=>count($tests),'tests'=>array_values($ordered),'suite_version'=>self::version($tests),'scan_id'=>$snap['id']??null,'results'=>[]];
             StateLock::put(self::JOB,$job);return self::publicJob($job);
         });
     }
@@ -151,6 +162,20 @@ final class Regression {
         return ['status'=>$ok?'pass':'fail','message'=>$ok?'Scalar value matches the configured expectation.':'Scalar value differs from the configured expectation. No values were recorded.'];
     }
 
+    /** Local AI handoff. Only fixed labels, counts and gate-generated diagnostics. */
+    private static function brief(array $gate,array $results): string {
+        $counts=array_count_values(array_column($results,'status'));
+        $lines=[
+            'Review this WordPress staging evidence. Suggest follow-up checks. Do not deploy.',
+            'VibePort release gate: '.$gate['status'],
+            'Configured: '.$gate['tests'].'. Evaluated: '.$gate['evaluated'].'.',
+            'Passed: '.($counts['pass']??0).'. Failed: '.($counts['fail']??0).'. Inconclusive: '.($counts['inconclusive']??0).'.',
+        ];
+        foreach ($gate['reasons'] as $reason) $lines[]='Blocker: '.$reason;
+        foreach ($gate['warnings'] as $warning) $lines[]='Limit: '.$warning;
+        return implode("\n",$lines);
+    }
+
     /** Initial release gate: evidence only; no automatic deployment or false safety guarantee. */
     public static function gate(): array {
         $tests=(array)get_option(self::TESTS,[]);$hist=(array)get_option(self::HISTORY,[]);$last=$hist[0]??null;
@@ -164,6 +189,7 @@ final class Regression {
         if(!$tests)$reasons[]='No regression tests configured.';
         if(!$last)$reasons[]='No completed regression suite.';
         else{
+            $reasons=array_merge($reasons,$last['git_blockers']??[]);
             if(time()-(int)$last['finished']>3600)$reasons[]='Last regression run is older than one hour.';
             if(($last['suite_version']??'')!==self::version($tests))$reasons[]='Test definitions changed after the last run.';
             if(($last['scan_id']??null)!==($snap['id']??null))$reasons[]='Source snapshot changed after the suite started.';
@@ -171,7 +197,10 @@ final class Regression {
             foreach($last['results'] as $r)if($r['status']!=='pass'){$reasons[]='One or more assertions failed or were inconclusive.';break;}
         }
         $warnings=['This gate evaluates captured evidence, not all possible regressions. Code and data may have changed since scanning/testing.'];
+        $warnings=array_merge($warnings,$last['git_warnings']??[]);
         if($snap&&(!empty($snap['limited'])||!empty($snap['skips'])))$warnings[]='The source snapshot has excluded or capped coverage.';
-        return ['status'=>$reasons?'blocked':'evidence_passed','reasons'=>$reasons,'warnings'=>$warnings,'scan_id'=>$snap['id']??null,'run_id'=>$last['id']??null,'tests'=>count($tests),'evaluated'=>count($last['results']??[])];
+        $gate=['status'=>$reasons?'blocked':'evidence_passed','reasons'=>$reasons,'warnings'=>$warnings,'scan_id'=>$snap['id']??null,'run_id'=>$last['id']??null,'tests'=>count($tests),'evaluated'=>count($last['results']??[])];
+        $gate['brief']=self::brief($gate,$last['results']??[]);
+        return $gate;
     }
 }

@@ -1,5 +1,11 @@
 # VibePort coverage and gaps
 
+## 0.5.0 development preview
+
+- Review a Git change report against a completed PHP scan in Release Gate.
+- Run matching option and post-meta assertions first, including possible ACF matches, then run every remaining test.
+- Apply standard or strict WP-CLI checks with a minimum test count. See the [Sentinel guide](SENTINEL.md#git-change-review-050) for setup and the optional GitHub Actions template.
+
 ## 0.4.0 development preview: runtime and regression
 
 - Local, time-limited hook tracing for the initiating administrator, with option/post-meta change events and best-effort source origin.

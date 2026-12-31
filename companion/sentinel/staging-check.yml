@@ -1,0 +1,56 @@
+# Opt-in template for a PRIVATE deployment repository with an isolated staging runner.
+# Configure the staging environment, required reviewers and runner as described in SENTINEL.md.
+name: Check Sentinel staging evidence
+on:
+  workflow_dispatch:
+    inputs:
+      base:
+        description: Previous deployed commit (full SHA)
+        required: true
+        type: string
+      head:
+        description: Candidate already installed on staging (full SHA)
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: sentinel-staging
+  cancel-in-progress: false
+jobs:
+  check:
+    if: github.event.repository.private && github.ref_name == github.event.repository.default_branch
+    runs-on: [self-hosted, sentinel-staging]
+    environment: staging
+    timeout-minutes: 15
+    steps:
+      - name: Compare trusted checkout to staging and run every test
+        shell: bash
+        env:
+          BASE: ${{ inputs.base }}
+          HEAD_SHA: ${{ inputs.head }}
+          REPO: ${{ vars.SENTINEL_REPO }}
+          WP_ROOT: ${{ vars.SENTINEL_WP_ROOT }}
+          HELPER: ${{ vars.SENTINEL_HELPER }}
+          PREFIX: ${{ vars.SENTINEL_PREFIX }}
+          POLICY: ${{ vars.SENTINEL_POLICY }}
+          MIN_TESTS: ${{ vars.SENTINEL_MIN_TESTS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$BASE" =~ ^[a-f0-9]{40}$ && "$HEAD_SHA" =~ ^[a-f0-9]{40}$ ]]
+          cd "${REPO:?}"
+          report=$(mktemp)
+          trap 'rm -f "$report"' EXIT
+          python3 "${HELPER:?}" "$BASE" "$HEAD_SHA" --prefix "$PREFIX" > "$report"
+          wp --path="${WP_ROOT:?}" vibeport sentinel scan
+          wp --path="$WP_ROOT" vibeport sentinel changes check --file="$report" \
+            --policy="${POLICY:-standard}" --min-tests="${MIN_TESTS:-1}" > "$RUNNER_TEMP/sentinel-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.json"
+      - name: Save only the summary
+        if: success() || failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sentinel-evidence
+          path: ${{ runner.temp }}/sentinel-${{ github.run_id }}-${{ github.run_attempt }}.json
+          retention-days: 7
+          if-no-files-found: warn
