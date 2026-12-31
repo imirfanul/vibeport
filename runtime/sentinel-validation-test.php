@@ -113,4 +113,44 @@ $diff=Validation::compare($c,$fourth['gate']['run_id']);
 verify7(!$diff['same_suite']&&$diff['counts']['added']===1&&$diff['counts']['removed']===1,'Recreated test with same name remains distinct');
 $cancel=ok7(Validation::start());ok7(Jobs::cancel($cancel['scan']));
 verify7(is_wp_error(Validation::step($cancel['scan'],null)),'Cancelled scan does not launch tests');
+file_put_contents($dir.'/class.php',<<<'SRC'
+<?php
+class Clinic {
+    public static function save(){update_option('vps_hours','x');}
+    public static function connect(){add_action('saved',[self::class,'save']);}
+    public static function relay(){do_action('saved');}
+    public static function later(){ $f=function(){delete_option('vps_later');}; }
+}
+add_action('relay',array(Clinic::class,'relay'));
+add_action('other','Clinic::save');
+add_action('unknown',[$dynamic,'save']);
+add_action('later',['Clinic','later']);
+SRC);
+file_put_contents($dir.'/trigger.php',<<<'SRC'
+<?php
+do_action('relay');
+get_option('vps_direct');
+get_option('vps_fail');
+SRC);
+update_option('vps_hours','open');
+update_option('vps_direct','open');
+foreach (['vps_hours','vps_direct','vps_fail'] as $key) {
+    ok7(Regression::create(['type'=>'option_equals','key'=>$key,'name'=>$key,'expected'=>'open']));
+}
+$run=finish7(ok7(Validation::start()));
+$graph=ok7(Jobs::impact('option','vps_hours'))['graph'];
+verify7($graph['roots'][0]['owner']==='clinic::save','Static writer retains class identity');
+$hooks=array_column($graph['edges'],'depth','hook');
+verify7(($hooks['saved']??0)===1 && ($hooks['relay']??0)===2 && ($hooks['other']??0)===1,'Self, class constant and string callbacks span two levels');
+verify7(!isset($hooks['unknown'])&&!Jobs::impact('option','vps_later')['graph']['roots'],'Unknown objects and nested closures excluded');
+$report=['schema'=>'vibeport-git-1','base'=>str_repeat('a',40),'head'=>str_repeat('b',40),
+    'files'=>[['change'=>'M','path'=>'mu-plugins/trigger.php','hash'=>hash_file('sha256',$dir.'/trigger.php')]]];
+$plan=ok7(VibePort\Sentinel\Changes::plan($report));
+verify7(array_column($plan['priority'],'name')===['vps_fail','vps_direct','vps_hours'],'Prior failure first in direct tier followed by indirect match');
+verify7($plan['priority'][2]['depth']===2&&$plan['priority'][2]['hook']==='relay','Indirect match reports registration chain depth and trigger');
+$job=ok7(Regression::start($report));
+while($job['status']==='running') $job=ok7(Regression::step($job['id']));
+verify7(array_slice(array_column($job['results'],'name'),0,3)===array_column($plan['priority'],'name')&&count(array_unique(array_column($job['results'],'id')))===5,'Plan order preserved with all tests exactly once');
+$report['files'][0]['hash']=str_repeat('0',64);
+verify7(!ok7(VibePort\Sentinel\Changes::plan($report))['priority'],'No inferred tests for mismatched content');
 echo "STAGING VALIDATION PASSED\n";

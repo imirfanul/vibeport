@@ -1,6 +1,6 @@
-# VibePort development guide 0.2.0
+# VibePort development guide 0.8.0
 
-Use **VibePort-0.2.0.zip** for WordPress installation. Keep the toolkit on your development computer outside the web root. The plugin runs on a single WordPress site. Its default independent mode requires no billing service, Node.js, Composer, WPVibe or Respira credentials.
+Use **VibePort-0.8.0.zip** for WordPress installation. Keep the toolkit on your development computer outside the web root. The plugin runs on a single WordPress site. Its default independent mode requires no billing service, Node.js, Composer, WPVibe or Respira credentials.
 
 - **vibeport/** contains the exact source shipped in the installable plugin. See **guide/START-HERE.md** for setup, **guide/FEATURES.md** for the test boundaries and **guide/TOOLS.md** for all 380 declared operations.
 - **companion/** contains the optional Node.js MCP adapter and a staging copy utility.
@@ -11,7 +11,7 @@ Use **VibePort-0.2.0.zip** for WordPress installation. Keep the toolkit on your 
 
 From this directory, run the following command. A rebuilt archive may have different file timestamps and compression.
 
-    zip -r VibePort-0.2.0.zip vibeport -x "*/.DS_Store"
+    zip -r VibePort-0.8.0.zip vibeport -x "*/.DS_Store"
 
 The plugin loads namespaced PHP modules from inc. Its catalog defines the common tool arguments for Studio, the tool runner and MCP. Review snapshots use local non-autoloaded options. Proposals require a local administrator decision. Selecting a WordPress permission group grants the associated tools to existing eligible connections too. Revoke connections you no longer need.
 
@@ -21,7 +21,7 @@ Use Linux and Node.js 24. Test fixtures are created on a disposable WordPress 6.
 
     cd runtime
     npm ci --ignore-scripts
-    export VP_ZIP=/absolute/path/to/VibePort-0.2.0.zip
+    export VP_ZIP=/absolute/path/to/VibePort-0.8.0.zip
     VP_PHP=8.1 node tests.mjs
     VP_PHP=8.3 node tests.mjs
     npm install --no-save --ignore-scripts playwright@1.62.1 @sparticuz/chromium@143.0.4
@@ -115,7 +115,7 @@ The upgrade runner starts from the 0.5.0 archive, checks review and index preser
 
 ## 0.7.0 validation and release checks
 
-Run `VP_PHP=8.1 node sentinel-validation-tests.mjs` and `VP_PHP=8.3 node sentinel-validation-tests.mjs` from runtime/ alongside the existing test suites. The fixture uses a disposable WordPress installation with synthetic PHP sources. It exercises cyclic hooks, traversal limits, stale parser versions, historical test identity and cancellation. The current upgrade fixture starts with the committed 0.6.0 ZIP.
+Run `VP_PHP=8.1 node sentinel-validation-tests.mjs` and `VP_PHP=8.3 node sentinel-validation-tests.mjs` from runtime/ alongside the existing test suites. The fixture uses a disposable WordPress installation with synthetic PHP sources. It exercises cyclic hooks, traversal limits, stale parser versions, historical test identity and cancellation. The 0.7.0 upgrade fixture started with the committed 0.6.0 ZIP.
 
 Run `python3 verification/check-release.py` from the repository root and install the archive into the workspace test fixture with `(cd runtime && VP_ZIP=../dist/VibePort-0.7.0.zip node tests.mjs)`. See verification/README.md for manual review items.
 
@@ -128,3 +128,18 @@ VPS_DISPOSABLE_TEST=1 wp --path=/absolute/disposable-site eval-file "$PWD/runtim
 ```
 
 This replaces the disposable index, registers a local test field, adds a temporary draft, exercises the two callbacks and checks both ACF and post-meta values. The script deletes its own draft after the check. Discard the test installation afterwards. The fixture is outside the installable ZIP. This case covers a text field and does not exercise licensed ACF Pro features.
+
+## 0.8.0 class callbacks and signed reviews
+
+Run the portable tests above against the new archive. From `runtime/`, run `node sentinel-upgrade-tests.mjs` for the 0.7.0 migration, `VP_ENVIRONMENT=production node sentinel-upgrade-tests.mjs` for execution restrictions, and `node sentinel-validation-tests.mjs` for class ownership, indirect Git candidates, stale hashes, history and complete suite ordering. Repeat with `VP_PHP=8.1` and `VP_PHP=8.3`. The source scan is rebuilt on first use after upgrade.
+
+### Optional native browser test
+
+Use only fresh disposable fixtures. The script changes the signer and approval records and forces expiry in the simulated production database. Do not supply existing credentials, real sites or a public server.
+
+1. Install two independent empty WordPress sites under a private temporary directory, using subdirectories `site/` and `prod/`. Use separate databases or prefixes. Install the release ZIP on both. Configure `WP_ENVIRONMENT_TYPE` as `staging` and `production` respectively. Use PHP with sodium. Disable external network calls and cron.
+2. Serve them exclusively on loopback at `http://127.0.0.1:18775` and `http://127.0.0.1:18776` respectively. Use disposable admin ID 1 with login `admin`. Store the random test password shared by both fixtures in a private file named `admin` beside the two directories. On staging create exactly one passing scalar assertion and run `wp vibeport sentinel staging validate`.
+3. Install Python Playwright and Chromium. Set `VPS_QA_ROOT` to the private directory, `VPS_PHP` to the native PHP executable, and `VPS_WP_CLI` to the WP-CLI PHAR. Optionally set `VPS_CHROMIUM` to an explicit Chromium executable.
+4. From the repository root run `VPS_DISPOSABLE_TEST=1 python3 runtime/sentinel-review-tests.py`. The fixture pairs the sites through the browser, verifies the review lifecycle and checks desktop and narrow viewport widths. Discard both installations and all temporary data afterwards.
+
+No reviewer action publishes, deploys, syncs or queries the other site. Production keeps an advisory local decision. No hosted infrastructure or external AI account is necessary.

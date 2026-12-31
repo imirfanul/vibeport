@@ -84,6 +84,43 @@ final class Changes {
                 }
             }
         }
+        // Trace back from each assertion to registrations and emitters in verified files.
+        // Keep direct evidence first and bound work by the suite limit, never by file count.
+        $incomplete=false;
+        if ($hashes && ($expected>self::MAX_REFS || in_array('hook',array_column($rows,'kind'),true))) {
+            $graphs=[];
+            foreach ($tests as $test) {
+                $id=$test['id'];
+                if (!in_array($test['type'],['option_equals','post_meta_equals'],true)) continue;
+                $kind=$test['type']==='option_equals'?'option':'post-meta';
+                $key=$test['key'];
+                $targets=[$kind=>[$key]];
+                if ($kind==='post-meta' && ($snap['acf']['available']??false)) {
+                    $targets['acf']=array_merge([$key],array_keys($acf,$key,true));
+                }
+                foreach ($targets as $type=>$symbols) {
+                    $graph=$graphs[$type][$key]??=Graph::upstream($snap,$type,$symbols);
+                    if ($graph['limited'] || $graph['status']!=='ready') $incomplete=true;
+                    foreach ($graph['edges'] as $edge) {
+                        foreach (['emitter'=>'emitted_at','registration'=>'registered_at'] as $source=>$line) {
+                            $path=$edge[$source];
+                            if (($files[$path]['status']??'')!=='matched') continue;
+                            $files[$path]['tests'][$id]=$test['name'];
+                            $priority[$id]??=['id'=>$id,'name'=>$test['name'],'path'=>$path,'line'=>(int)$edge[$line],
+                                'match'=>'hook_candidate','depth'=>$edge['depth'],'hook'=>$edge['hook']];
+                        }
+                    }
+                }
+            }
+        }
+        $recent=get_option(Regression::HISTORY,[])[0]['results']??[];
+        $previous=array_column($recent,'status','id');
+        foreach ($priority as $id=>&$candidate) $candidate['previous']=$previous[$id]??null;
+        unset($candidate);
+        // Stable order within each tier. An unmatched test is never presented as a Git match.
+        $rank=static fn($row)=>($row['match']==='hook_candidate'?2:0)+(in_array($row['previous'],['fail','inconclusive'],true)?0:1);
+        uasort($priority,static fn($a,$b)=>$rank($a)<=>$rank($b));
+        if ((get_option(Jobs::SNAP,[])['id']??null)!==$snap['id']) return self::error('Scan changed during planning.',409);
         $without=0;
         foreach ($files as &$file) {
             $file['tests']=array_values($file['tests']);
@@ -102,7 +139,8 @@ final class Changes {
         if (count($hashes)!==count($files)) $warnings[]='Some files could not be matched to the scanned PHP source.';
         if ($expected>self::MAX_REFS) $warnings[]='Reference review was capped at 4,000 rows.';
         if ($dynamic) $warnings[]='Some identifiers are dynamic and cannot be matched.';
-        if ($without) $warnings[]='Some files have no directly related test.';
+        if ($without) $warnings[]='Some files have no related test candidate.';
+        if ($incomplete) $warnings[]='Hook evidence is incomplete. Check the scan and review indirect changes manually.';
         if ($manifest['limited']) $warnings[]='The scan has exclusions or coverage limits.';
         if (time()-strtotime($snap['finished'])>3600) $warnings[]='Scan is older than one hour.';
         return ['executable'=>Telemetry::environment()&&!\VibePort\config()['paused'],'base'=>$input['base'],'head'=>$input['head'],'scan_id'=>$snap['id'],

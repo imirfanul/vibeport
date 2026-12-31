@@ -91,7 +91,9 @@ final class Regression {
                 if (is_wp_error($plan)) return $plan;
                 if ($plan['scan_id']!==($snap['id']??null)) return self::error('Scan changed. Retry analysis.',409);
                 $first=array_fill_keys(array_column($plan['priority'],'id'),true);
-                $ordered=array_intersect_key($tests,$first)+$tests;
+                $ordered=[];
+                foreach ($first as $id=>$_) if (isset($tests[$id])) $ordered[$id]=$tests[$id];
+                $ordered+=$tests;
                 $context=['git_head'=>$plan['head'],'git_base'=>$plan['base'],'prioritized'=>count($first),
                     'git_blockers'=>$plan['blockers'],'git_warnings'=>$plan['warnings']];
             }

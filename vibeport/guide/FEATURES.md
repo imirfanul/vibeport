@@ -1,5 +1,11 @@
 # VibePort coverage and gaps
 
+## 0.8.0 development preview
+
+- Trace global class methods registered as string or literal array callbacks.
+- Run direct Git matches first, followed by hook-related candidates. Previous failures and inconclusive results move up within each group. Every saved test runs.
+- Manually pair a staging signer with a production reviewer on two disposable sites. Transfer a signed passing report, then approve, reject or revoke it. See [Sentinel setup](SENTINEL.md#signed-staging-reviews).
+
 ## 0.7.0 development preview
 
 - Follow up to four levels of named callback and hook relationships in Impact Lab.

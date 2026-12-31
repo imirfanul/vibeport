@@ -9,9 +9,15 @@ VibePort is **one WordPress plugin**. This roadmap describes Sentinel modules in
 | Direct dependency map & Impact Lab | Implemented, limited coverage | Direct reference map and bounded upstream hook traversal. AST ownership, wrappers and dynamic calls remain |
 | Runtime intelligence & change history | Initial implementation complete | Opt-in selected hook entries, option/post-meta actions, bounded history and best-effort origin; full profiling, raw SQL and broader metadata remain |
 | Regression studio | Initial implementation complete | HTTP status/text, post status and scalar assertions, run history, pause/resume; browser, form and WooCommerce tests remain |
-| Deployment intelligence | Initial implementation complete | Git blob verification, prioritized full suites, CLI policies and staging workflow template. Hosted workflow execution, environment pairing and live deployment orchestration remain |
+| Deployment intelligence | Initial implementation complete | Git blob verification, prioritized full suites, CLI policies and staging workflow template. Manual signed staging reviews supported. Hosted workflow execution and live deployment orchestration remain |
 | AI/MCP intelligence | Initial implementation complete | Local findings, per-client MCP summary and optional OpenAI explanations. Broader AI quality evaluation remains |
 | Commercial hardening | Started | Broader MySQL/MariaDB matrix, licensed ACF Pro, shared-host browser QA, security review, pricing and marketplace submission |
+
+## 0.8.0 implementation progress
+
+- Impact Lab follows simple class callbacks. Git planning uses upstream hook evidence and the most recent outcome for the same test ID.
+- Administrators can pin a staging public key, request a signed passing report and explicitly approve, reject or revoke that evidence on a separate installation. No automated deployment.
+- A review is advisory. It cannot verify an artifact, prove a deployment or assert that the staging site is still unchanged.
 
 ## 0.7.0 implementation progress
 
@@ -38,8 +44,8 @@ VibePort is **one WordPress plugin**. This roadmap describes Sentinel modules in
 - Test provider output quality, permissions and compatibility on additional staging installations.
 - Extend the dependency map to indirect calls and improve test selection using previous scan evidence.
 - Validate the private staging workflow with authorized infrastructure and real ACF Pro fixtures.
-- Design authenticated environment pairing and explicit release approvals.
+- Bind signed reviews to a release artifact and support a second reviewer with a separate role.
 
 ## Release status
 
-0.7.0 remains a development preview for disposable or authorized staging sites. Marketplace validation remains pending.
+0.8.0 remains a development preview for disposable or authorized staging sites. Marketplace validation remains pending.

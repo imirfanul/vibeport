@@ -138,7 +138,7 @@
     if(graph.status!=='ready'){
       section.append(make('p','vps-warning','Run a fresh source scan to rebuild hook links.'));
     }else if(!graph.roots.length){
-      section.append(make('p','vps-muted','No named global function could be linked to a write, deletion or hook call for this identifier.'));
+      section.append(make('p','vps-muted','No named function or class method could be linked to a write, deletion or hook call for this identifier.'));
     }else{
       for(const root of graph.roots){
         section.append(add(make('div','vps-run-block'),make('strong','',root.owner+'() → '+root.api+'()'),make('code','vps-path',root.file+':'+root.line)));
@@ -207,7 +207,8 @@
         }
         p=await api('validation/step','POST',{scan:p.scan,run:p.run});
       }
-      state.gate=p.gate;
+      state.report='';
+      state.gate=await api('release');
       state.notice=p.gate.status==='evidence_passed'?'Fresh scan and full suite passed.':'Validation finished with blockers. Review the evidence below.';
     }catch(e){setErr(e);}
     finally{
@@ -357,7 +358,7 @@
     }
     main.append(results);runComparison(main,d.history);
   }
-  async function loadGate(){const serial=++state.request;state.gate=null;render();try{await refresh();const g=await api('release');if(serial===state.request)state.gate=g;}catch(e){if(serial===state.request)setErr(e);}if(serial===state.request)render();}
+  async function loadGate(){state.report='';const serial=++state.request;state.gate=null;render();try{await refresh();const g=await api('release');if(serial===state.request)state.gate=g;}catch(e){if(serial===state.request)setErr(e);}if(serial===state.request)render();}
   async function downloadManifest(){
     if(state.manifestBusy)return;state.manifestBusy=true;state.error='';render();
     try{const m=await api('manifest');const blob=new Blob([JSON.stringify(m,null,2)],{type:'application/json'});const href=URL.createObjectURL(blob);const a=make('a');a.href=href;a.download='vibeport-sentinel-manifest.json';a.click();setTimeout(()=>URL.revokeObjectURL(href),1000);}
@@ -420,15 +421,102 @@
       c.append(table(['File','Scan result','Related tests'],plan.files.map(f=>[
         make('code','vps-path',f.path),chip(f.status.replaceAll('_',' '),f.status==='matched'?'':'warn'),f.tests.join(', ')||'—'])));
       if(plan.priority.length)c.append(table(['Test to run first','First matching reference','Match'],plan.priority.map(t=>[
-        t.name,make('code','vps-path',t.path+':'+t.line),t.match.replaceAll('_',' ')])));
+        t.name,make('code','vps-path',t.path+':'+t.line),add(make('div'),make('span','',t.match.replaceAll('_',' ')),t.hook?make('code','vps-path',t.hook+' · level '+t.depth):null,
+          t.previous?make('p','vps-muted','Last result · '+t.previous):null)])));
       const run=button('Run full suite with matches first',runChanges,'vps-btn primary');
       run.disabled=!s.total||!plan.executable||state.changeBusy||state.testBusy||state.busy;
       add(c,make('p','vps-muted',plan.executable?'The suite runs every assertion. Review unmatched files separately before release.':'Test execution requires an unpaused local, development or staging site.'),run);
     }
     main.append(c);
   }
+  async function reviewAction(action,payload,question){
+    if(state.reviewBusy || !window.confirm(question))return;
+    state.reviewBusy=true;state.notice='';state.error='';state.report='';render();
+    try{
+      const data=await api('review','POST',{action,confirm:true,...payload});
+      if(data.report)state.report=data.report;
+      else if(state.gate)state.gate.review=data;
+      state.notice=data.report?'Signed report ready. Transfer it privately to production.':'Review updated. No deployment was performed.';
+    }catch(e){setErr(e);}
+    finally{state.reviewBusy=false;render();}
+  }
+  function releaseReview(main,g){
+    const r=g.review;
+    if(!r || !['staging','production'].includes(r.mode))return;
+    const staging=r.mode==='staging';
+    const panel=card(staging?'Sign staging evidence':'Staging release review',
+      'Manual transfer only. Approval records a decision about a saved test run. It cannot deploy or verify the current production code.');
+    main.append(panel);
+    const date=t=>new Date(t*1000).toLocaleString();
+    const field=(label,value='',max=64)=>{
+      const control=make('textarea','vps-input');
+      control.rows=max>64?4:2;control.maxLength=max;control.readOnly=!!value;
+      control.spellcheck=false;control.value=value;
+      control.addEventListener('focus',()=>{if(control.readOnly)control.select();});
+      panel.append(labeled(label,control));
+      return control;
+    };
+    const action=(label,op,question,extra=()=>({}),disabled=false)=>{
+      const btn=button(label,()=>reviewAction(op,{revision:r.revision,...extra()},question));
+      btn.disabled=!!(state.reviewBusy||disabled||((!r.available||r.paused)&&!['unpair','reject','revoke'].includes(op)));
+      panel.append(add(make('div','vps-actions'),btn));
+    };
+    if(!r.available)panel.append(make('p','vps-warning','Enable native PHP sodium on both sites for signed evidence.'));
+    if(r.paused)panel.append(make('p','vps-warning','Resume VibePort to continue a review.'));
+    if(staging){
+      if(!r.available)return;
+      if(r.key){
+        field('Staging public key',r.key);
+        panel.append(make('p','vps-muted','Pair this key on production and request a review. Paste its one-time code here after validation passes.'));
+        const code=field('Production review code');
+        action('Sign passing report','sign','Sign the displayed passing run for the requesting site?',()=>({key:r.key,challenge:code.value.trim(),run:g.run_id}),g.status!=='evidence_passed');
+        if(state.report)field('Signed report',state.report,2048);
+      }
+      action(r.key?'Rotate signing key':'Create signing key','generate',
+        r.key?'Replace the signing key? Unpair the previous key on production and pair the new one.':'Create a signing identity for this staging site?',()=>({key:r.key}));
+      return;
+    }
+    if(!r.key){
+      const key=field('Trusted staging public key');
+      panel.append(make('p','vps-muted','Copy the entire public key directly from the trusted staging dashboard. Verify it independently before pairing.'));
+      action('Pair staging','pair','Trust the verified public key for this staging site?',()=>({key:key.value.trim()}));
+    }else{
+      field('Paired public key',r.key);
+      const expired=r.expires && r.expires*1000<=Date.now() && ['pending','waiting','approved'].includes(r.status);
+      const status=expired?'expired':r.status;
+      const statusLine=make('p','vps-warning','Review status · '+status);
+      panel.append(statusLine);
+      if(['pending','waiting','approved'].includes(status)){
+        panel.append(make('p','vps-muted','Valid until '+date(r.expires)+'. Refresh to check expiry.'));
+        clearTimeout(state.reviewTimer);
+        state.reviewTimer=setTimeout(()=>{if(state.tab==='release'&&state.gate===g)loadGate();},Math.max(1000,r.expires*1000-Date.now()+500));
+      }
+      if(r.evidence){
+        const e=r.evidence;
+        panel.append(make('p','vps-diagnostic-text',e.tests+' tests passed on staging · Signed '+date(e.issued)+'\nRun '+e.run+'\nScan '+e.scan+'\n'+(e.git?'Reported Git head '+e.git:'No Git commit attached.')));
+        if(e.limited||e.git_warnings)panel.append(make('p','vps-warning','Review scan exclusions and '+e.git_warnings+' Git warnings on staging before deciding.'));
+      }
+      if(status==='waiting'){
+        field('One-time review code',r.challenge);
+        const report=field('Signed staging report','',2048);
+        action('Verify report','import','Verify this report and submit it for a separate decision?',()=>({report:report.value.trim()}));
+      }
+      if(status==='pending')action('Approve evidence','approve','Have you reviewed the scope, warnings and staging test results for this exact run?');
+      if(['waiting','pending'].includes(status))action('Reject review','reject','Close this review without approval?');
+      if(status==='approved')action('Revoke approval','revoke','Withdraw this approval?');
+      if(['paired','expired','revoked','rejected'].includes(status))action('Request review','request','Create a one-time review code valid for up to an hour?');
+      action('Unpair staging','unpair','Remove this trusted key and invalidate the active review?');
+    }
+    if(r.history?.length){
+      panel.append(add(make('details'),make('summary','','Recent review activity'),
+        table(['When','Admin ID','Action','Run'],r.history.map(h=>[date(h.at),String(h.actor),h.action,h.run?.slice(0,8)||'—']))));
+    }
+  }
   function release(main){
-    const section=card('Release evidence gate','Review the latest completed source scan and regression suite. This gate is advisory and never deploys or modifies production.');
+    const prod=state.gate?.review?.mode==='production';
+    const section=card(prod?'Local production checks':'Release evidence gate',prod?
+      'Test execution is disabled on production. Review signed staging results in the separate panel below.':
+      'Review the latest completed source scan and regression suite. This local gate is advisory and never deploys code.');
     if(state.validating){
       const p=state.validation;
       const progress=make('progress','vps-progress');
@@ -440,13 +528,13 @@
       main.append(section);return;
     }
     const g=state.gate;if(!g){section.append(make('p','vps-muted','Evaluating evidence…'));main.append(section);return;}
-    add(section,add(make('div','vps-metrics'),metric('Gate status',g.status==='evidence_passed'?'Evidence passed':'Blocked'),metric('Configured tests',g.tests),metric('Evaluated',g.evaluated),metric('Source index',g.scan_id?'Present':'Missing')));
-    if(g.reasons.length){section.append(make('h3','','Blocking checks'));for(const reason of g.reasons)section.append(make('p','vps-warning',reason));}
+    add(section,add(make('div','vps-metrics'),metric('Gate status',prod?'Diagnostic only':g.status==='evidence_passed'?'Evidence passed':'Blocked'),metric('Configured tests',g.tests),metric('Evaluated',g.evaluated),metric('Source index',g.scan_id?'Present':'Missing')));
+    if(!prod&&g.reasons.length){section.append(make('h3','','Blocking checks'));for(const reason of g.reasons)section.append(make('p','vps-warning',reason));}
     for(const w of g.warnings)section.append(make('p','vps-muted',w));
     const validate=button('Validate staging',validateStaging,'vps-btn primary');
     validate.disabled=!g.can_validate||state.busy||state.testBusy||state.changeBusy;
-    section.append(make('p','vps-muted','Validation starts a fresh scan and runs every saved assertion. Keep this tab open until it finishes.'));
-    add(section,add(make('div','vps-actions'),validate,button('Refresh evidence',loadGate),button('Explain results',()=>go('diagnostics')),button('Open Test Studio',()=>go('regression')),button('Open source scans',()=>go('overview'))));main.append(section);
+    if(!prod)section.append(make('p','vps-muted','Validation starts a fresh scan and runs every saved assertion. Keep this tab open until it finishes.'));
+    add(section,add(make('div','vps-actions'),prod?null:validate,button('Refresh evidence',loadGate),button('Explain results',()=>go('diagnostics')),button('Open Test Studio',()=>go('regression')),button('Open source scans',()=>go('overview'))));main.append(section);
     const details=make('details','vps-card');
     const brief=make('textarea','vps-input');brief.readOnly=true;brief.rows=8;brief.value=g.brief;
     brief.setAttribute('aria-label','Release summary');
@@ -456,7 +544,7 @@
       catch{brief.focus();brief.select();feedback.textContent='Text selected. Use your keyboard to copy.';}
     });
     add(details,make('summary','','Release summary for AI review'),make('p','vps-muted','Review before sharing. Nothing is sent automatically.'),brief,add(make('div','vps-actions'),copy,feedback));
-    main.append(details);gitReview(main);snapshotCompare(main);
+    releaseReview(main,g);main.append(details);gitReview(main);snapshotCompare(main);
   }
 
   async function loadDiagnostics(){

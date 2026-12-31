@@ -1,6 +1,6 @@
 # Sentinel — VibePort change intelligence
 
-**One plugin.** Sentinel is included in the VibePort 0.7.0 development preview as a local admin workspace tab. It is not a standalone installable plugin. Use a disposable/staging site with a restorable backup. The existing VibePort connections, Studio, reviews, proposals and licensing are independent of Sentinel.
+**One plugin.** Sentinel is included in the VibePort 0.8.0 development preview as a local admin workspace tab. It is not a standalone installable plugin. Use a disposable/staging site with a restorable backup. The existing VibePort connections, Studio, reviews, proposals and licensing are independent of Sentinel.
 
 ## Start here
 
@@ -139,7 +139,7 @@ Open **Release summary for AI review** under Release Gate to inspect or copy a s
 3. Inspect the line references. For example, a failed hours assertion may show a save callback writing the option, where that callback was registered, and a possible trigger in a second file. A reference is a candidate. It cannot establish which code ran. Runtime Monitor can separately show writes to the same selected key recorded between scan completion and the end of the suite. These events may belong to a different post. No retroactive history is collected.
 4. Review each suggested check on a staging copy. The diagnostics feature cannot edit source, repair data, rerun checks or deploy.
 
-Lookup covers the first eight failed or inconclusive option and post-meta assertions, up to eight write/delete sites each and three hook links per site. ACF associations use candidate field names and keys. Hook tracing covers basic global named functions registered through literal add_action/add_filter calls. Class methods, namespaces, nested callbacks, dynamic dispatch, database writes outside recognized APIs and full transitive graphs remain incomplete. Missing references or events do not guarantee safety.
+Lookup covers the first eight failed or inconclusive option and post-meta assertions, up to eight write/delete sites each and three hook links per site. ACF associations use candidate field names and keys. Hook tracing covers global named functions and simple class methods registered through literal add_action/add_filter calls. Object callbacks, namespaces, nested callbacks, dynamic dispatch, database writes outside recognized APIs and full transitive graphs remain incomplete. Missing references or events do not guarantee safety.
 
 ### Connect an assistant
 
@@ -167,4 +167,25 @@ Open **Test Studio → Compare completed runs** once there are two completed run
 
 In **Impact Lab**, choose an identifier type and analyze the literal name. For example, an option write in a global function can be triggered by an action, which is emitted inside a second named callback. The upstream view connects registered callbacks and trigger locations. Select a hook to inspect its own impact. The JSON export includes this local evidence and may contain private paths and identifiers.
 
-Traversal is limited to 100 selector variants, 20 named roots, 60 links and four upstream levels. Repeated callbacks are expanded once. Global functions, literal registrations and indexed emitters are candidates only. Dynamic hooks, class methods, closures, namespaced callbacks, external dependencies and code outside the scan can be missed. A missing trigger cannot establish safety.
+Traversal is limited to 100 selector variants, 20 named roots, 60 links and four upstream levels. Repeated callbacks are expanded once. Global functions, literal registrations and indexed emitters are candidates only. Dynamic hooks, object callbacks, closures, namespaced callbacks, external dependencies and code outside the scan can be missed. A missing trigger cannot establish safety.
+
+## Class callbacks and test priority
+
+After upgrading to 0.8.0, run a new scan. The first scan rebuilds older indexes. The scanner recognizes methods on top-level global classes with registrations such as `'Clinic::save'`, `[Clinic::class, 'save']`, `array('Clinic', 'save')` and `[self::class, 'save']` within the class. Resolution is approximate. Variable objects, namespaces, alias resolution, inheritance, dynamic dispatch and actual callability can be missed.
+
+In Release Gate, load a Git report. A verified file with a direct selector match takes priority over a matching hook registration or emitter discovered upstream. Within each group, a failed or inconclusive result from the most recent completed run takes priority. Matching uses the saved test ID. Every test still runs once. Inspect the hook name and level in the report and confirm the path in Impact Lab. Only verified current PHP files contribute matches.
+
+## Signed staging reviews
+
+Use two isolated installations for this preview. One must be configured as `staging` and the other as `production` in WordPress. Use different site URLs, unique WordPress salts, private backups and trusted administrator sessions over HTTPS. Both need the native PHP sodium extension. Local and development environments still support validation. The signing controls only appear on staging. Never relabel a live site to run tests.
+
+1. Open **VibePort → Sentinel → Release Gate** on staging. Select **Create signing key**. Copy the public key directly from the trusted dashboard.
+2. On the production simulation, verify all 64 characters using a trusted channel, then **Pair staging** and **Request review**. Transfer the one-time review code to the staging administrator.
+3. Create assertions in **Test Studio** and **Validate staging**. To include a Git head, use a fresh scan and the Git report’s full-suite action instead. The ordinary validation flow has no Git identity.
+4. Paste the code on staging. Choose **Sign passing report** and copy the signed text privately to the reviewer. The code binds this report to one request. A still-fresh earlier run can be signed for a new request.
+5. On the production simulation, paste it under **Signed staging report** and choose **Verify report**. Review the original tests and any coverage warnings on staging. Choose **Approve evidence** or **Reject review**. Approval records an administrator decision on this report only. The local production test gate remains blocked by design.
+6. Use **Revoke approval** to withdraw a decision or **Unpair staging** to invalidate the review and remove trust. Key rotation on staging cannot notify the other site. Unpair the old key there and verify the new key before pairing again. Repeat after a URL or salt change, site restore or suspected compromise.
+
+The request and the scan and test evidence each expire after one hour. The earliest expiry wins. There is no background connection, remote access, content transfer or deployment. The signature authenticates a statement from the paired signer. A compromised signer can make false claims. Verify code and data separately. The report cannot detect later changes or withdrawals on staging, establish production parity or prove which artifact is deployed.
+
+The report includes a random request code, scan and run IDs, test count, timestamps, coverage flag, optional Git head and Git warning count. It is signed, not encrypted. Keep it private. The signing identity uses a random non-autoloaded option with the staging URL and WordPress auth salt. Production stores the public key, current review and up to 20 local activity entries with admin IDs, timestamps, action names, key prefixes and run IDs where available. Expired records remain historical. Uninstall removes the module options. No key material or review actions are exposed through the assistant tools.

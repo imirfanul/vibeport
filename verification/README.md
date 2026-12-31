@@ -30,3 +30,10 @@ The [feature matrix](../vibeport/guide/FEATURES.md) describes builder-specific l
 The local native smoke test used PHP 8.4, WordPress 7.2 and MariaDB 11.8.9. It upgraded 0.6.0, checked passing and failing WP-CLI validation, and checked upstream hooks, run comparisons and a blocked result in Chromium at 1280 and 390 pixels. A separate disposable installation loaded the combined ZIP and ACF Free 6.8.13.1. It verified field alias resolution, two levels of registered callbacks and the saved text value. ACF Pro coverage remains open.
 
 Package preflight rejected five intentionally altered copies covering inconsistent PHP requirements, a stale installation link, missing external services disclosure, modified plugin contents and a checksum mismatch.
+
+## 0.8.0 review checklist
+
+- Confirm the first upgraded scan rebuilds the index and that older reviews survive.
+- Match a changed hook emitter to a test two callbacks away. Check test order against the plan and ensure every assertion runs once.
+- Use the disposable browser fixtures in DEVELOPMENT.md. Check confirmation, role boundaries, wrong review codes, altered signatures, repeated import, stale review revisions, approval, rejection, revocation, expiry, unpairing and key rotation.
+- Verify the local production gate remains diagnostic and the staging report cannot be signed with a failing test. Never use a live site as a test fixture.

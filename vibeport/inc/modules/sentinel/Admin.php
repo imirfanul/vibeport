@@ -63,7 +63,11 @@ final class Admin {
                 return new \WP_Error('vps_validation','Invalid validation job.',['status'=>400]);
             return Validation::step($p['scan'],$p['run']??null);
         });
-        $route('/release','GET',static fn()=>Regression::gate());
+        $route('/release','GET',static fn()=>Regression::gate()+['review'=>Review::status()]);
+        $route('/review','POST',static function($r) {
+            if (strlen($r->get_body())>4096) return new \WP_Error('vps_review','Review exceeds 4 KiB.',['status'=>413]);
+            return Review::change((array)$r->get_json_params());
+        });
         $route('/diagnostics','GET',static fn()=>Diagnostics::report());
         $route('/diagnostics/explain','POST',static fn($r)=>Diagnostics::explain((array)$r->get_json_params()));
         $route('/manifest','GET',static fn()=>Manifest::export());

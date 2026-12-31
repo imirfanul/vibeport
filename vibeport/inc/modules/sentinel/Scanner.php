@@ -8,7 +8,7 @@ defined('ABSPATH') || defined('VPS_TESTING') || exit;
  * This is intentionally not a full PHP AST or symbol resolver.
  */
 final class Scanner {
-    public const INDEX_VERSION='tokens-4';
+    public const INDEX_VERSION='tokens-5';
     private const APIS = [
         'get_field' => ['acf', 'read'], 'get_fields' => ['acf', 'dynamic-read'],
         'the_field' => ['acf', 'read'], 'get_field_object' => ['acf', 'read'],
@@ -40,14 +40,19 @@ final class Scanner {
         }));
         $out = []; $truncated = false;
         $namespace = false; $n = count($tokens);
-        // Track only simple named global functions. Suppress nested closures and methods.
+        // Only top-level global functions and methods on named, global classes.
+        $class=''; $pendingClass='';
         $depth=0; $owner=''; $pending=null; $nested=null; $arrow=false;
         for ($i=0; $i<$n; $i++) {
             $t = $tokens[$i];
             if ($t==='{' || (is_array($t) && in_array($t[0],[T_CURLY_OPEN,T_DOLLAR_OPEN_CURLY_BRACES],true))) {
                 $depth++;
+                if ($depth===1 && $pendingClass!=='') {
+                    $class=$pendingClass;
+                    $pendingClass='';
+                }
                 if ($pending!==null && $t==='{') {
-                    if ($depth===1) $owner=$pending;
+                    if ($depth===($class!==''?2:1)) $owner=$pending;
                     elseif ($nested===null) $nested=$depth;
                     $pending=null;
                 }
@@ -55,15 +60,19 @@ final class Scanner {
             if ($t==='}') {
                 if ($nested===$depth) $nested=null;
                 $depth=max(0,$depth-1);
-                if (!$depth) { $owner=''; $arrow=false; }
+                if ($depth===0 || ($class!=='' && $depth===1)) { $owner=''; $arrow=false; }
+                if (!$depth) $class='';
             }
             if ($t===';') { $pending=null; $arrow=false; }
             if (!is_array($t)) continue;
             if ($t[0]===T_FN) $arrow=true;
+            if ($t[0]===T_CLASS && !$namespace && !$depth && ($tokens[$i+1][0]??null)===T_STRING) {
+                $pendingClass=self::callback($tokens[$i+1][1]);
+            }
             if ($t[0]===T_FUNCTION) {
                 $next=$tokens[$i+1]??null;
-                $pending=(!$namespace && !$depth && is_array($next) && $next[0]===T_STRING)
-                    ? self::callback($next[1]) : '';
+                $pending=(!$namespace && $depth===($class!==''?1:0) && is_array($next) && $next[0]===T_STRING)
+                    ? self::callback(($class!==''?$class.'::':'').$next[1]) : '';
             }
             if ($t[0] === T_NAMESPACE) { $namespace = ($tokens[$i+1] ?? null) !== '{'; continue; }
             if (!in_array($t[0], [T_STRING,T_NAME_FULLY_QUALIFIED], true)) continue;
@@ -80,7 +89,7 @@ final class Scanner {
             $confidence = $symbol === null ? 'unresolved' : ($namespace && $t[0] !== T_NAME_FULLY_QUALIFIED ? 'inferred' : 'literal');
             $callback='';
             if ($operation==='subscribe' && $symbol!==null) {
-                $callback=self::callback(self::literal(self::argument($tokens,$i+2,1))??'');
+                $callback=self::registration(self::argument($tokens,$i+2,1),$namespace,$class);
             } elseif (in_array($operation,['write','delete','emit'],true) && $nested===null && !$arrow && $pending===null) {
                 $callback=$owner;
             }
@@ -94,7 +103,26 @@ final class Scanner {
     }
 
     private static function callback(string $name): string {
-        return preg_match('/\A[a-zA-Z_][a-zA-Z0-9_]{0,159}\z/',$name) ? strtolower($name) : '';
+        return strlen($name)<=160 && preg_match('/\A[A-Za-z_]\w*(?:::[A-Za-z_]\w*)?\z/',$name) ? strtolower($name) : '';
+    }
+
+    private static function registration(array $arg,bool $namespace,string $class): string {
+        $literal=self::literal($arg);
+        if ($literal!==null) return self::callback($literal);
+        // Resolve only literal arrays, never object expressions or late static binding.
+        if (($arg[0]??null)==='[' && end($arg)===']') $parts=array_slice($arg,1,-1);
+        elseif (($arg[0][0]??null)===T_ARRAY && ($arg[1]??null)==='(' && end($arg)===')') $parts=array_slice($arg,2,-1);
+        else return '';
+        if (end($parts)===',') array_pop($parts);
+        $method=self::literal([array_pop($parts)]);
+        if (!$method || array_pop($parts)!==',') return '';
+        $owner=self::literal($parts);
+        if (!$namespace && count($parts)===3 && $parts[0][0]===T_STRING && $parts[1][0]===T_DOUBLE_COLON && $parts[2][0]===T_CLASS) {
+            $owner=$parts[0][1];
+            if (strtolower($owner)==='parent') return '';
+            if (strtolower($owner)==='self') $owner=$class;
+        }
+        return $owner ? self::callback($owner.'::'.$method) : '';
     }
 
     private static function argument(array $tokens, int $start, int $position): array {
