@@ -185,6 +185,7 @@ final class Regression {
         if((get_option(Jobs::JOB,[])['status']??'')==='running')$reasons[]='A source scan is currently running.';
         if((get_option(self::JOB,[])['status']??'')==='running')$reasons[]='A regression suite is currently running.';
         if(!$snap)$reasons[]='No completed source snapshot.';
+        elseif(($snap['parser']??'')!==Scanner::INDEX_VERSION)$reasons[]='Rebuild the source index after the parser upgrade.';
         elseif(time()-strtotime($snap['finished'])>3600)$reasons[]='Source snapshot is older than one hour.';
         if(!$tests)$reasons[]='No regression tests configured.';
         if(!$last)$reasons[]='No completed regression suite.';
@@ -200,6 +201,8 @@ final class Regression {
         $warnings=array_merge($warnings,$last['git_warnings']??[]);
         if($snap&&(!empty($snap['limited'])||!empty($snap['skips'])))$warnings[]='The source snapshot has excluded or capped coverage.';
         $gate=['status'=>$reasons?'blocked':'evidence_passed','reasons'=>$reasons,'warnings'=>$warnings,'scan_id'=>$snap['id']??null,'run_id'=>$last['id']??null,'tests'=>count($tests),'evaluated'=>count($last['results']??[])];
+        $gate['can_validate']=Telemetry::environment() && !\VibePort\config()['paused'] && (bool)$tests &&
+            (get_option(Jobs::JOB,[])['status']??'')!=='running' && (get_option(self::JOB,[])['status']??'')!=='running';
         $gate['brief']=self::brief($gate,$last['results']??[]);
         return $gate;
     }

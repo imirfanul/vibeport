@@ -6,12 +6,19 @@ VibePort is **one WordPress plugin**. This roadmap describes Sentinel modules in
 |---|---|---|
 | Plugin foundation & source scanner | Implemented | Bounded token-based PHP reference extraction, file/line evidence, searchable index, admin tab and WP-CLI |
 | ACF definitions & incremental analysis | Implemented | Key/name references, standard theme JSON differences, ambiguous selectors, SHA-256 reuse, cancellation |
-| Direct dependency map & Impact Lab | Implemented, limited coverage | Evidence map and risk report; transitive graph, AST ownership, wrappers/dynamic calls remain |
+| Direct dependency map & Impact Lab | Implemented, limited coverage | Direct reference map and bounded upstream hook traversal. AST ownership, wrappers and dynamic calls remain |
 | Runtime intelligence & change history | Initial implementation complete | Opt-in selected hook entries, option/post-meta actions, bounded history and best-effort origin; full profiling, raw SQL and broader metadata remain |
 | Regression studio | Initial implementation complete | HTTP status/text, post status and scalar assertions, run history, pause/resume; browser, form and WooCommerce tests remain |
 | Deployment intelligence | Initial implementation complete | Git blob verification, prioritized full suites, CLI policies and staging workflow template. Hosted workflow execution, environment pairing and live deployment orchestration remain |
 | AI/MCP intelligence | Initial implementation complete | Local findings, per-client MCP summary and optional OpenAI explanations. Broader AI quality evaluation remains |
 | Commercial hardening | Started | Broader MySQL/MariaDB matrix, licensed ACF Pro, shared-host browser QA, security review, pricing and marketplace submission |
+
+## 0.7.0 implementation progress
+
+- Impact Lab follows up to four levels of hook registrations, with file and line evidence, branch limits and repeat detection.
+- Test Studio compares retained runs by test ID across reordered and changed suites.
+- Release Gate and WP-CLI can run a fresh staging scan and all assertions together. External deployment and a private hosted runner remain separate.
+- Packaging checks cover minimum version declarations, release notes, bundled documentation, license files, archive safety and source parity. Commercial release still needs human review.
 
 ## 0.6.0 implementation progress
 
@@ -35,4 +42,4 @@ VibePort is **one WordPress plugin**. This roadmap describes Sentinel modules in
 
 ## Release status
 
-0.6.0 remains a development preview for disposable or authorized staging sites. Marketplace validation remains pending.
+0.7.0 remains a development preview for disposable or authorized staging sites. Marketplace validation remains pending.

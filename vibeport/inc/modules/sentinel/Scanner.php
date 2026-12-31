@@ -8,7 +8,7 @@ defined('ABSPATH') || defined('VPS_TESTING') || exit;
  * This is intentionally not a full PHP AST or symbol resolver.
  */
 final class Scanner {
-    public const INDEX_VERSION='tokens-3';
+    public const INDEX_VERSION='tokens-4';
     private const APIS = [
         'get_field' => ['acf', 'read'], 'get_fields' => ['acf', 'dynamic-read'],
         'the_field' => ['acf', 'read'], 'get_field_object' => ['acf', 'read'],
@@ -81,7 +81,7 @@ final class Scanner {
             $callback='';
             if ($operation==='subscribe' && $symbol!==null) {
                 $callback=self::callback(self::literal(self::argument($tokens,$i+2,1))??'');
-            } elseif (in_array($operation,['write','delete'],true) && $nested===null && !$arrow && $pending===null) {
+            } elseif (in_array($operation,['write','delete','emit'],true) && $nested===null && !$arrow && $pending===null) {
                 $callback=$owner;
             }
             $out[] = [

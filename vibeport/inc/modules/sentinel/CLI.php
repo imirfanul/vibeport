@@ -101,3 +101,15 @@ $readChanges=static function(array $assoc): array {
     if ($reasons) \WP_CLI::halt(1);
 });
 unset($readChanges);
+
+\WP_CLI::add_command('vibeport sentinel staging validate',static function() {
+    $step=Validation::start();
+    while (!is_wp_error($step) && $step['phase']!=='complete') {
+        $step=Validation::step($step['scan'],$step['run']);
+    }
+    if (is_wp_error($step)) \WP_CLI::error($step->get_error_message());
+    $gate=$step['gate'];
+    \WP_CLI::line(wp_json_encode(['status'=>$gate['status'],'outcomes'=>$step['outcomes'],
+        'reasons'=>$gate['reasons'],'warnings'=>$gate['warnings']],JSON_PRETTY_PRINT));
+    if ($gate['status']!=='evidence_passed') \WP_CLI::halt(1);
+});

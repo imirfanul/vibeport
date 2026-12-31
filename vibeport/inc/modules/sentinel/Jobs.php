@@ -135,6 +135,9 @@ final class Jobs {
             foreach ($all as $f) if (in_array($f['name'],$symbols,true) && !in_array($f,$fields,true)) $fields[]=$f;
         }
         $match=Store::matching($snap['id'],$kind,array_values(array_unique($symbols)));
-        return Impact::evaluate($match['refs'],$match['total'],$match['unknown'],$fields,!$snap['limited']&&!array_sum($snap['skips']));
+        $report=Impact::evaluate($match['refs'],$match['total'],$match['unknown'],$fields,!$snap['limited']&&!array_sum($snap['skips']));
+        $report['scan_id']=$snap['id'];
+        $report['graph']=Graph::upstream($snap,$kind,$symbols);
+        return $report;
     }
 }

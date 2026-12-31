@@ -112,3 +112,19 @@ python3 verification/check-release.py
 ```
 
 The upgrade runner starts from the 0.5.0 archive, checks review and index preservation and exercises the first rescan with callback metadata. Diagnostics QA uses a real WordPress request to write a fixture option, two authenticated MCP clients and administrative form submissions. Provider responses and errors are intercepted locally. No live API key is needed. The native PHP 8.4/MariaDB smoke test upgraded a temporary 0.5.0 installation, reproduced a failed assertion and checked Diagnostics and summary redaction in Chromium at 1280 and 390 pixels.
+
+## 0.7.0 validation and release checks
+
+Run `VP_PHP=8.1 node sentinel-validation-tests.mjs` and `VP_PHP=8.3 node sentinel-validation-tests.mjs` from runtime/ alongside the existing test suites. The fixture uses a disposable WordPress installation with synthetic PHP sources. It exercises cyclic hooks, traversal limits, stale parser versions, historical test identity and cancellation. The current upgrade fixture starts with the committed 0.6.0 ZIP.
+
+Run `python3 verification/check-release.py` from the repository root and install the archive into the workspace test fixture with `(cd runtime && VP_ZIP=../dist/VibePort-0.7.0.zip node tests.mjs)`. See verification/README.md for manual review items.
+
+### Optional ACF compatibility check
+
+Use only a disposable local or development WordPress site with WP-CLI, VibePort and ACF active. Copy `runtime/fixtures/sentinel-acf.php` to that site's mu-plugins directory. From the repository root run the following, replacing the local path with the disposable site directory.
+
+```sh
+VPS_DISPOSABLE_TEST=1 wp --path=/absolute/disposable-site eval-file "$PWD/runtime/sentinel-acf-compat.php"
+```
+
+This replaces the disposable index, registers a local test field, adds a temporary draft, exercises the two callbacks and checks both ACF and post-meta values. The script deletes its own draft after the check. Discard the test installation afterwards. The fixture is outside the installable ZIP. This case covers a text field and does not exercise licensed ACF Pro features.
