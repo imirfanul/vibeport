@@ -69,4 +69,14 @@ Use a fresh disposable WordPress clone only. See [fixture setup](../DEVELOPMENT.
 
 The cart case requires a simple product, a view-cart link and classic WooCommerce cart and checkout templates. It ends at checkout without placing an order. The form case expects one standard Contact Form 7 form with your-name, your-email, your-subject and your-message inputs. It checks invalid and valid submissions. No mail delivery is tested.
 
-Use a new output path each time. On a failed step the process exits nonzero and can still emit a failure result. Preserve that failure in CI. Import each new result into Test Studio or run `wp vibeport sentinel browser import --test=UUID --file=/private/cart.json` on the matching clone. Run the suite to evaluate it. Results expire after an hour.
+For a custom form, provide a JSON object mapping actual field names to fixed sample types. This replaces the default mapping. For example, save the following as `fields.json`.
+
+```json
+{"customer":"name","reply":"email","request":"message"}
+```
+
+    node journey.mjs form http://127.0.0.1:18775/qa-form/ /private/custom.json fields.json
+
+Use one form with at least one required field and working post-name permalinks. Map 1–20 empty, visible fields. The `email` sample requires an email input. Use `name`, `subject` or `message` for text inputs and textareas. Names must begin with a letter and contain only ASCII letters, digits, underscores or hyphens, up to 64 characters. The mapping accepts no customer values or CSS selectors. File uploads, CAPTCHA, consent fields and multi-step forms are outside this check.
+
+Use a new output path each time. The runner refuses to overwrite existing files. On a failed step the process exits nonzero and can still emit a failure result. Preserve that failure in CI. Import each new result into Test Studio or run `wp vibeport sentinel browser import --test=UUID --file=/private/cart.json` on the matching clone. Run the suite to evaluate it. Results expire after an hour.

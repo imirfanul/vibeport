@@ -48,6 +48,10 @@ Package preflight rejected five intentionally altered copies covering inconsiste
 
 ## 0.10.0 acceptance checks
 
+- Run `node service/journey-test.mjs` after installing the service dependencies and Chromium. Check the synthetic mapping, rejected inputs, missing fixture header and refusal to reuse an output file.
+- Run `php runtime/sentinel-integrity-test.php` with PHP zip. The fixture changes a file after the first read to check that an interrupted comparison cannot report a match.
+- Import a failing browser result immediately after a passing run. Check that both the gate and the exported report block release before the next run.
+
 - Run the disposable journey fixtures from DEVELOPMENT.md. Confirm both real browser flows pass, an incomplete result cannot pass, a failed form blocks the gate and no order is created.
 - Exercise the dedicated role in the two-site browser test. Confirm workspace endpoints deny access, the decision response omits the trusted key and history, and approval checks the selected ZIP.
 - Run the integrity command with a matching approved ZIP. In a disposable copy only, change, add and remove a documentation file. Confirm the comparison exits nonzero and identifies all three differences.

@@ -8,14 +8,14 @@ VibePort is **one WordPress plugin**. This roadmap describes Sentinel modules in
 | ACF definitions & incremental analysis | Implemented | Key/name references, standard theme JSON differences, ambiguous selectors, SHA-256 reuse, cancellation |
 | Direct dependency map & Impact Lab | Implemented, limited coverage | Direct reference map and bounded upstream hook traversal. AST ownership, wrappers and dynamic calls remain |
 | Runtime intelligence & change history | Initial implementation complete | Opt-in selected hook entries, option/post-meta actions, bounded history and best-effort origin; full profiling, raw SQL and broader metadata remain |
-| Regression studio | Initial implementation complete | HTTP, post status, scalar, WooCommerce price and stock assertions, visual measurements and history. Disposable classic cart, checkout page and Contact Form 7 checks. Checkout blocks and payment flows remain |
+| Regression studio | Initial implementation complete | HTTP, post status, scalar, WooCommerce price and stock assertions, visual measurements and history. Disposable classic cart, checkout page and Contact Form 7 checks with configurable text and email field mappings. Checkout blocks and payment flows remain |
 | Deployment intelligence | Initial implementation complete | Git blob verification, prioritized full suites, CLI policies and staging workflow template. Signed staging reviews bind a ZIP digest and support a dedicated reviewer. WP-CLI can check installed files. Hosted workflow execution and live deployment orchestration remain |
 | AI/MCP intelligence | Initial implementation complete | Local findings, per-client MCP summary and optional OpenAI explanations. Broader AI quality evaluation remains |
 | Commercial hardening | Started | Broader MySQL/MariaDB matrix, licensed ACF Pro, shared-host browser QA, security review, pricing and marketplace submission |
 
 ## 0.10.0 implementation progress
 
-- Import synthetic browser results for the WooCommerce classic cart and checkout page or a default Contact Form 7 form on a disposable loopback clone. Hosted staging execution remains separate.
+- Import synthetic browser results for the WooCommerce classic cart and checkout page or a default or mapped Contact Form 7 form on a disposable loopback clone. Hosted staging execution remains separate.
 - Compare a local ZIP with an installed plugin folder, optionally requiring a matching current approval.
 - Delegate pending decisions to a dedicated role with its own screen. Export a printable QA report without test identifiers or client inputs.
 
@@ -57,7 +57,7 @@ VibePort is **one WordPress plugin**. This roadmap describes Sentinel modules in
 - Test provider output quality, permissions and compatibility on additional staging installations.
 - Extend the dependency map to indirect calls and improve test selection using previous scan evidence.
 - Validate the private staging workflow with authorized infrastructure and real ACF Pro fixtures.
-- Test WooCommerce Cart and Checkout blocks, support custom form mappings and expand compatibility coverage on shared hosting.
+- Test WooCommerce Cart and Checkout blocks and expand compatibility coverage on shared hosting.
 
 ## Release status
 

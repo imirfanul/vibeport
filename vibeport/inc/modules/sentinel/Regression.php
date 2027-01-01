@@ -14,6 +14,7 @@ final class Regression {
         return true;
     }
     private static function digest(string $s): string {return hash_hmac('sha256',$s,wp_salt('auth'));}
+    // Include imported measurements so any replacement invalidates the previous suite.
     public static function version(array $tests): string { return hash_hmac('sha256',wp_json_encode($tests),wp_salt('auth')); }
     private static function publicTest(array $t): array {unset($t['expected_hash'],$t['needle']);return $t;}
     private static function publicJob(array $j): array {unset($j['tests']);return $j;}
@@ -238,7 +239,10 @@ final class Regression {
     }
 
     /** Initial release gate: evidence only; no automatic deployment or false safety guarantee. */
-    public static function gate(): array {
+    public static function gate(): array { return self::gateWithRun()['gate']; }
+
+    /** Keep the export rows bound to the exact history entry evaluated here. */
+    public static function gateWithRun(): array {
         $tests=(array)get_option(self::TESTS,[]);$hist=(array)get_option(self::HISTORY,[]);$last=$hist[0]??null;
         $snap=get_option(Jobs::SNAP,[]);$reasons=[];
         if(!Telemetry::environment())$reasons[]='Gate evaluation is diagnostic only; execute tests on an eligible non-production site.';
@@ -275,6 +279,6 @@ final class Regression {
         $gate['visual_tests']=$visualCount;
         $gate['visual_expires']=$visualExpiry;
         $gate['brief']=self::brief($gate,$last['results']??[]);
-        return $gate;
+        return ['gate'=>$gate,'run'=>$last];
     }
 }

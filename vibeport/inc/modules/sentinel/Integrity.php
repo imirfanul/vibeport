@@ -43,14 +43,14 @@ final class Integrity {
             }
         } finally { $zip->close(); }
         if (!$expected || hash_file('sha256',$path)!==$digest) throw new \RuntimeException('Empty or changed archive.');
-        $changed=[]; $extra=[]; $matched=0; $count=0;
-        $files=new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root,\FilesystemIterator::SKIP_DOTS));
-        foreach ($files as $file) {
-            if (++$count>self::MAX_FILES || $file->isLink() || !$file->isFile())
-                throw new \RuntimeException('Unexpected filesystem entry or file limit reached.');
-            $relative=str_replace(DIRECTORY_SEPARATOR,'/',substr($file->getPathname(),strlen($root)+1));
+        $installed=self::installed($root,$expected);
+        // Detect changes to earlier files, replacements and additions during the first walk.
+        if ($installed!==self::installed($root,$expected) || hash_file('sha256',$path)!==$digest)
+            throw new \RuntimeException('Files changed during verification. Pause updates and retry.');
+        $changed=[]; $extra=[]; $matched=0;
+        foreach ($installed as $relative=>$hash) {
             if (!isset($expected[$relative])) { $extra[]=$relative; continue; }
-            if ($file->getSize()>self::MAX_BYTES || hash_file('sha256',$file->getPathname())!==$expected[$relative]) $changed[]=$relative;
+            if ($hash!==$expected[$relative]) $changed[]=$relative;
             else $matched++;
             unset($expected[$relative]);
         }
@@ -58,5 +58,26 @@ final class Integrity {
             throw new \RuntimeException('Approval changed during verification.');
         return ['status'=>($changed||$extra||$expected)?'different':'match','sha256'=>$digest,'approval_checked'=>$approved,
             'matched'=>$matched,'changed'=>$changed,'missing'=>array_keys($expected),'extra'=>$extra];
+    }
+
+    private static function installed(string $root,array $expected): array {
+        clearstatcache(true);
+        if (is_link($root) || !is_dir($root)) throw new \RuntimeException('Plugin folder changed.');
+        $installed=[]; $total=0;
+        $files=new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root,\FilesystemIterator::SKIP_DOTS));
+        foreach ($files as $file) {
+            if (count($installed)>=self::MAX_FILES || $file->isLink() || !$file->isFile())
+                throw new \RuntimeException('Unexpected filesystem entry or file limit reached.');
+            $relative=str_replace(DIRECTORY_SEPARATOR,'/',substr($file->getPathname(),strlen($root)+1));
+            // Extra paths already disqualify a match. Avoid reading their contents.
+            if (!isset($expected[$relative])) { $installed[$relative]=null; continue; }
+            $total+=$file->getSize();
+            if ($total>self::MAX_BYTES) throw new \RuntimeException('Installed files exceed the verification limit.');
+            $hash=hash_file('sha256',$file->getPathname());
+            if ($hash===false) throw new \RuntimeException('Unable to read installed file.');
+            $installed[$relative]=$hash;
+        }
+        ksort($installed,SORT_STRING);
+        return $installed;
     }
 }

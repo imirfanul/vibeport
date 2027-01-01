@@ -11,6 +11,19 @@ if os.getenv('VPS_DISPOSABLE_TEST')!='1':
 qa=Path(os.environ['VPS_QA_ROOT']).resolve()
 if not (qa/'prod/wp-config.php').is_file() or not (qa/'site/wp-config.php').is_file():
     raise SystemExit('Missing disposable fixtures.')
+def wp(site,*args):
+    run(['wp','--path='+str(qa/site),*args],check=True,shell=False)
+
+# Seed the exact identifiers tested in the downloaded HTML on the empty fixture.
+wp('site','eval',r'''
+if (wp_get_environment_type()!=='staging' || home_url()!=='http://127.0.0.1:18775' ||
+    VibePort\Sentinel\Regression::status()['tests']) WP_CLI::error('Need a fresh staging fixture.');
+update_option('qa_hours_7431','sample_value_9285');
+$result=VibePort\Sentinel\Regression::create(['type'=>'option_equals','name'=>'Fixture label 6254',
+    'key'=>'qa_hours_7431','expected'=>'sample_value_9285']);
+if (is_wp_error($result)) WP_CLI::error($result->get_error_message());
+''')
+wp('site','vibeport','sentinel','staging','validate')
 with sync_playwright() as pw:
     b=pw.chromium.launch(executable_path=os.environ.get('VPS_CHROMIUM'),args=['--disable-dev-shm-usage','--single-process'])
     ctx=b.new_context()
@@ -50,7 +63,8 @@ with sync_playwright() as pw:
         with s.expect_download() as download:
             click(s,'Download QA report')
         html=download.value.path().read_text()
-        assert 'Evidence passed' in html and 'clinic_hours' not in html and 'Clinic hours' not in html
+        assert 'Evidence passed' in html and 'Site setting' in html
+        assert all(marker not in html for marker in ('qa_hours_7431','Fixture label 6254','sample_value_9285'))
         print('PASS client report download and redaction')
         click(s,'Create signing key')
         key=field(s,'Staging public key').input_value()
@@ -117,7 +131,6 @@ with sync_playwright() as pw:
         assert state['team'] and not state['can_approve']
         assert api(t,'approve',revision=state['revision'],artifact=digest,team=False)[0]==403
         assert not t.get_by_role('button',name='Approve evidence').count()
-        cmd=[os.environ['VPS_PHP'],os.environ['VPS_WP_CLI'],'--path='+str(qa/'prod')]
         rb=pw.chromium.launch(executable_path=os.environ.get('VPS_CHROMIUM'),args=['--disable-dev-shm-usage','--single-process'])
         try:
             rp=rb.new_page()
@@ -150,12 +163,12 @@ with sync_playwright() as pw:
             print('PASS dedicated reviewer screen, least privilege and independent ZIP approval')
         finally:
             rb.close()
-        run(cmd+['vibeport','sentinel','integrity','check','--plugin=vibeport','--approved','--file='+str(artifact)],check=True)
+        wp('prod','vibeport','sentinel','integrity','check','--plugin=vibeport','--approved','--file='+str(artifact))
         approved=view(t)
         assert approved['status']=='approved' and approved['approver']!=state['importer']
         assert approved['history'][0]['artifact']==digest
         print('PASS ZIP digest, differing ZIP rejected, self-approval denied and independent approval recorded')
-        run([os.environ['VPS_PHP'],os.environ['VPS_WP_CLI'],'--path='+str(qa/'prod'),'eval',"""$s=get_option('vbp1_sentinel_review');$s['expires']=time()-1;update_option('vbp1_sentinel_review',$s);"""],check=True)
+        wp('prod','eval',"""$s=get_option('vbp1_sentinel_review');$s['expires']=time()-1;update_option('vbp1_sentinel_review',$s);""")
         assert view(t)['status']=='expired' and api(t,'approve',revision=view(t)['revision'])[0]==409
         click(t,'Refresh evidence')
         t.get_by_text('Review status · expired').wait_for()

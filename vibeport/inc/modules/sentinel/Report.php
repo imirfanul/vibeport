@@ -12,9 +12,8 @@ final class Report {
         'journey_form'=>'Contact form validation and submission'
     ];
     public static function export() {
-        $gate=Regression::gate();
-        $job=get_option(Regression::HISTORY,[])[0]??null;
-        if (!$job || $job['id']!==$gate['run_id'] || !Telemetry::environment())
+        ['gate'=>$gate,'run'=>$job]=Regression::gateWithRun();
+        if (!$job || !Telemetry::environment())
             return new \WP_Error('vps_report','Complete a staging run before exporting.',['status'=>409]);
         $pass=$gate['status']==='evidence_passed';
         $label=$pass?'Evidence passed':'Release blocked';

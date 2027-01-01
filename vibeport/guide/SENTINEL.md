@@ -225,7 +225,7 @@ On a single-site installation an administrator can assign **VibePort Release Rev
 
 ## Verify installed plugin files
 
-Run `wp vibeport sentinel integrity check --plugin=vibeport --file=/private/VibePort-0.10.0.zip` on the installation to compare a plugin folder with the corresponding ZIP. Add `--approved` to require a current approval for the exact digest on the receiving site. A comparison without that flag checks only file parity. No ZIP is extracted and no files are repaired. A match returns zero. Differences produce a nonzero exit code and a local list of added, missing and changed files. Keep that output private. PHP zip is required. Use one matching folder, up to 5,000 entries, 64 MiB compressed and 256 MiB expanded. Symlinks are unsupported. Check during a quiet period when files are stable.
+Run `wp vibeport sentinel integrity check --plugin=vibeport --file=/private/VibePort-0.10.0.zip` on the installation to compare a plugin folder with the corresponding ZIP. Add `--approved` to require a current approval for the exact digest on the receiving site. A comparison without that flag checks only file parity. No ZIP is extracted and no files are repaired. A match returns zero. Differences produce a nonzero exit code and a local list of added, missing and changed files. Keep that output private. PHP zip is required. Use one matching folder, up to 5,000 entries, 64 MiB compressed and 256 MiB expanded. Symlinks are unsupported. Pause updates during verification. Two directory passes check for changes, but they cannot provide an atomic filesystem snapshot. If interrupted, retry with a stable folder. The same 256 MiB limit applies to installed files with matching paths.
 
 ## Client QA report
 
