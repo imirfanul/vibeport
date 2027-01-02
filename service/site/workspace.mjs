@@ -11,7 +11,7 @@ const item=(name,id)=>hidden(name,id);
 const roles=['viewer','editor','manager'];
 const selector=(role,own=true)=>'<label>Role<select name="role">'+roles.filter(r=>own||r!=='manager').map(r=>'<option '+(role===r?'selected':'')+'>'+r+'</option>').join('')+'</select></label>';
 const date=at=>new Date(at).toISOString().slice(0,10);
-const routes=['/project-grant','/project-revoke','/project-role','/shared-edit','/shared-leave','/workspace','/manage','/team','/rename','/invite','/accept','/withdraw','/role','/remove','/project','/instructions','/archive','/ticket','/reply','/close'];
+const routes=['/branding','/project-grant','/project-revoke','/project-role','/shared-edit','/shared-leave','/workspace','/manage','/team','/rename','/invite','/accept','/withdraw','/role','/remove','/project','/instructions','/archive','/ticket','/reply','/close'];
 export function workspace({db,auth,origin}){
   db.exec(`
     CREATE TABLE IF NOT EXISTS payments(invoice TEXT PRIMARY KEY,amount INTEGER NOT NULL,currency TEXT NOT NULL,received INTEGER NOT NULL);
@@ -100,6 +100,8 @@ export function workspace({db,auth,origin}){
       const role=data.get('role');
       const project=()=>{const p=get('SELECT id FROM projects WHERE team=? AND id=?',teamId,id('project'));check(p,403);return p.id;};
       switch(path){
+        case '/branding':
+          check(own,403);review.print.save(teamId,data);break;
         case '/rename':
           check(own,403);run('UPDATE teams SET name=? WHERE id=?',str('name',70),teamId);break;
         case '/invite':{
@@ -159,7 +161,7 @@ export function workspace({db,auth,origin}){
       panel('Team',para('Owner · '+get('SELECT email FROM users WHERE id=?',team.owner).email)+people+pending+
         (manage?'<details><summary>Invite a teammate</summary>'+form('/invite',tag+input('email','Work email','email')+selector('viewer',own),'Send invitation')+'</details>':''))+'</div>'+
       panel('Recent activity',history.map(a=>row(esc(a.email||'Former user')+' · '+esc(a.event),date(a.at))).join('')||'<p>No changes yet.</p>')+
-      tickets(user,false)+'<details><summary>Workspace and account settings</summary>'+form('/team',input('name','New workspace'),'Create workspace')+
+      (own?review.print.settings(teamId):'')+tickets(user,false)+'<details><summary>Workspace and account settings</summary>'+form('/team',input('name','New workspace'),'Create workspace')+
       (own?form('/rename',tag+input('name','Rename workspace'),'Rename'):'')+'<hr><p>Account deletion permanently removes your owned workspaces, projects and tickets.</p>'+form('/delete-account',auth.pw('current'),'Permanently delete account','danger')+'</details>');
   };
 }

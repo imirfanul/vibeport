@@ -1,3 +1,4 @@
+import {printable} from './print.mjs';
 import {esc} from './pages.mjs';
 import {address,check,form,hidden,input} from './accounts.mjs';
 
@@ -34,6 +35,7 @@ export function reviews({db,auth,origin}){
       client INTEGER NOT NULL, body TEXT NOT NULL, created INTEGER NOT NULL
     );
   `);
+  const print=printable(db);
   const all=(q,...args)=>db.prepare(q).all(...args);
   const get=(q,...args)=>db.prepare(q).get(...args);
   const run=(q,...args)=>db.prepare(q).run(...args);
@@ -56,8 +58,9 @@ export function reviews({db,auth,origin}){
   async function handle(ctx){
     const {page,user,req,redirect,url,data}=ctx;
     const path=url.pathname;
-    if(path!=='/review'&&!actions.includes(path))return false;
-    check((req.method==='GET')===(path==='/review'),405);
+    const read=path==='/review'||path==='/review/print';
+    if(!read&&!actions.includes(path))return false;
+    check((req.method==='GET')===read,405);
     if(!user)return redirect('/login');
     const uid=user.id;
     if(path==='/reviews/request'){
@@ -85,6 +88,7 @@ export function reviews({db,auth,origin}){
     const p=r&&projectFor(r.project,uid);
     const client=r?.reviewer===uid&&visible(r);
     check(p&&(p.role||client),403);
+    if(path==='/review/print')return print.render(ctx.res,r,p.url,status(r));
     const manage=['owner','manager'].includes(p.role);
     const reply=client||manage||p.role==='editor';
     const route='/review?id='+id;
@@ -115,7 +119,7 @@ export function reviews({db,auth,origin}){
       '<p class="wrap"><b>'+(n.client?'Client':'Project team')+'</b> · '+time(n.created)+'<br>'+esc(n.body)+'</p>').join('');
     const who=manage?get('SELECT email FROM users WHERE id=?',r.reviewer)?.email:null;
     const open=visible(r)&&!r.decision;
-    return page('Review #'+id,'<a href="/workspace">Workspace</a><h1>Review #'+id+'</h1><section class="panel"><h2>'+esc(status(r))+'</h2>'+
+    return page('Review #'+id,'<a href="/workspace">Workspace</a> · <a href="/review/print?id='+id+'">Print report</a><h1>Review #'+id+'</h1><section class="panel"><h2>'+esc(status(r))+'</h2>'+
       '<p class="wrap">'+esc(p.url)+'</p><p class="wrap">'+esc(r.summary)+'</p><b>ZIP SHA-256</b><br><code>'+esc(r.digest)+'</code>'+
       '<p>Requested '+time(r.created)+' · '+(r.revoked?'Access revoked '+time(r.revoked):'Access ends '+time(r.expires))+'</p>'+
       (who?'<p>Reviewer · '+esc(who)+'</p>':'')+(r.decision?'<p class="wrap">'+time(r.decided)+' · '+esc(r.reason)+'</p>':'')+
@@ -125,5 +129,5 @@ export function reviews({db,auth,origin}){
       (client&&open?'<section class="panel"><h2>Record your decision</h2><p>Calculate the SHA-256 of the ZIP you received and enter it below. Decisions are final. Request a new review for a revision.</p>'+
         form('/reviews/decide',tag+digestField+'<label>Decision<select name="decision" required><option value="">Choose…</option><option>Changes requested</option><option>Approved</option></select></label>'+notes('Reason'),'Submit decision')+'</section>':''));
   }
-  return {controls,inbox,handle};
+  return {controls,inbox,handle,print};
 }

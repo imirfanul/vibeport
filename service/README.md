@@ -40,6 +40,12 @@ A manager or workspace owner opens a site project and chooses **Request client r
 
 The recipient signs in to their own workspace and opens the request within seven days. The request shares the site address, release summary, digest and discussion. It grants no workspace membership, WordPress access or access to project instructions. Existing project members retain their normal team access. The reviewer can post comments and then enter the checksum computed from their own ZIP and a reason to approve or request changes. A decision is final for that request. Create a new request for a revision. Revocation removes external access and retains the record on the project. Deleting the project also deletes its reviews. These decisions are separate from signed WordPress release approvals.
 
+### Print a client report
+
+The workspace owner can choose **Client report branding** and set a name and accent color. New review requests keep a copy of that identity. Changing or clearing the setting affects future requests only. Older requests without an identity use a neutral heading.
+
+Open **Print report** from the review, then choose Print or Save as PDF in the browser. Disable browser headers and footers to keep the page address off the printout. The report shows the project URL, summary, ZIP digest, request time and any recorded decision with its reason. Keep sensitive data out of these shared fields. Internal notes, discussion threads and account details are excluded. The page uses the same access rules as the review. Revoking access cannot recall a printed or saved copy.
+
 ## Service recovery
 
 The readiness endpoint at /healthz checks the web process and core database tables. Monitor its HTTP status separately from outbound email, payment provider health, database write access and disk capacity. Run `node backup-test.mjs` to exercise recovery against an isolated SQLite database.
