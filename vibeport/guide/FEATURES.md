@@ -1,5 +1,11 @@
 # VibePort coverage and gaps
 
+## 0.10.0 development preview
+
+- Compare installed plugin files to a release ZIP with WP-CLI.
+- Assign a VibePort Release Reviewer without granting workspace administration.
+- Import classic WooCommerce and Contact Form 7 browser results. Export printable, redacted reports from Release Gate.
+
 ## 0.9.0 development preview
 
 - Compare the selected ZIP at signing, verification and approval with SHA-256. The archive stays in the browser.

@@ -4,10 +4,10 @@
 
 Turn a brief into a page draft, adjust a heading on mobile or build an interactive quote calculator. Your assistant proposes the change. You inspect it in WordPress and decide what goes live.
 
-[**Download VibePort 0.9.0 for WordPress (development preview)**](dist/VibePort-0.9.0.zip) · [Features](#features-and-capabilities) · [Install](#installation) · [How it works](#how-vibeport-works) · [Examples](#practical-examples) · [Tool catalog](vibeport/guide/TOOLS.md)
+[**Download VibePort 0.10.0 for WordPress (development preview)**](dist/VibePort-0.10.0.zip) · [Features](#features-and-capabilities) · [Install](#installation) · [How it works](#how-vibeport-works) · [Examples](#practical-examples) · [Tool catalog](vibeport/guide/TOOLS.md)
 
 > [!IMPORTANT]
-> **0.9.0 Sentinel development preview:** Verify a release ZIP against signed staging results and optionally require a second administrator. Test Studio now checks WooCommerce prices, stock and visual changes. Signing requires native PHP sodium on both sites. Visual comparisons use the optional local browser tool. Sentinel remains part of the single VibePort plugin. Read the [Sentinel guide](vibeport/guide/SENTINEL.md) and [development roadmap](ROADMAP.md).
+> **0.10.0 Sentinel development preview:** Test the classic WooCommerce cart and checkout page and Contact Form 7 on a disposable clone. Export a printable QA report, assign a dedicated release reviewer and compare installed files with the approved ZIP. Signing requires native PHP sodium. Browser checks use the [optional local runner](service/README.md#disposable-browser-journeys), which supports custom text and email field names. Sentinel remains part of the single VibePort plugin. Read the [Sentinel guide](vibeport/guide/SENTINEL.md) and [development roadmap](ROADMAP.md).
 
 > **VibePort is a staging development preview.** Start on a copy of your site with a restorable backup. Some actions affect published content immediately after approval. Check [builder compatibility](#builder-compatibility) before editing a client site.
 
@@ -35,7 +35,7 @@ The core plugin runs on your WordPress server without Node.js or Composer. You c
 
 ### WordPress dashboard
 
-1. Download [VibePort-0.9.0.zip](dist/VibePort-0.9.0.zip). Keep it zipped.
+1. Download [VibePort-0.10.0.zip](dist/VibePort-0.10.0.zip). Keep it zipped.
 2. Sign in to your staging site as an administrator. Open **Plugins → Add Plugin → Upload Plugin**.
 3. Choose the file, select **Install Now**, then **Activate Plugin**.
 4. Open **VibePort → Overview**. You should see **Open Studio** and **Try a sample draft**.
@@ -50,11 +50,11 @@ The core plugin runs on your WordPress server without Node.js or Composer. You c
 Run these commands from your WordPress root, replacing the example path with the downloaded file’s absolute path.
 
 ```bash
-wp plugin install /absolute/path/to/VibePort-0.9.0.zip --activate
+wp plugin install /absolute/path/to/VibePort-0.10.0.zip --activate
 wp plugin status vibeport
 ```
 
-Check for **Active** and version **0.9.0**. To verify a repository checkout on Linux, run `sha256sum -c SHA256SUMS` from the [dist directory](dist/).
+Check for **Active** and version **0.10.0**. To verify a repository checkout on Linux, run `sha256sum -c SHA256SUMS` from the [dist directory](dist/).
 
 For SFTP, extract the plugin ZIP and upload the single `vibeport` folder to `wp-content/plugins/`. Confirm the main file is at `wp-content/plugins/vibeport/vibeport.php`. Activate it under **Plugins → Installed Plugins**. Network activation is unsupported.
 
@@ -302,7 +302,7 @@ The [plugin source](vibeport/) ships in the installable ZIP. The [desktop bridge
 | [Multi-site configuration](DEVELOPMENT.md#manage-separate-wordpress-installations) | Connect up to 20 separate installations and queue up to eight destinations per request. Each destination approves locally. |
 | [Visual regression checks](service/README.md#compare-page-versions) | Compare page screenshots at 390, 820 and 1440 pixels and inspect automated accessibility findings. |
 | [Optional subscription server](service/README.md#try-the-optional-subscription-server) | Self-hosted Stripe integration for Solo (1 site), Studio (5 sites) and Agency (25 sites). Independent mode is the default. |
-| [Verification summary](verification/README.md) | 167 checks on each of PHP 8.1 and 8.3, 91 WordPress 7.2 integration checks, three MariaDB fixture tests and browser checks. OpenAI and Stripe responses were simulated. |
+| [Verification summary](verification/README.md) | 168 workspace checks and 62 Sentinel validation checks on each of PHP 8.1 and 8.3, plus native WordPress 7.2 browser checks. Earlier testing used simulated OpenAI and Stripe responses. |
 
 [Report an issue](https://github.com/imirfanul/vibeport/issues) with the WordPress, PHP, VibePort and builder versions, the tool name, steps to reproduce and expected result. Remove credentials, customer details and private links before posting.
 

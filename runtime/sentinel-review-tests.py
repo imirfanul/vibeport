@@ -3,7 +3,7 @@ from pathlib import Path
 import os
 from hashlib import sha256
 from subprocess import run
-artifact=Path(__file__).resolve().parents[1]/'dist/VibePort-0.9.0.zip'
+artifact=Path(__file__).resolve().parents[1]/'dist/VibePort-0.10.0.zip'
 digest=sha256(artifact.read_bytes()).hexdigest()
 # Disposable loopback installations only. See DEVELOPMENT.md for fixture layout.
 if os.getenv('VPS_DISPOSABLE_TEST')!='1':
@@ -11,6 +11,19 @@ if os.getenv('VPS_DISPOSABLE_TEST')!='1':
 qa=Path(os.environ['VPS_QA_ROOT']).resolve()
 if not (qa/'prod/wp-config.php').is_file() or not (qa/'site/wp-config.php').is_file():
     raise SystemExit('Missing disposable fixtures.')
+def wp(site,*args):
+    run(['wp','--path='+str(qa/site),*args],check=True,shell=False)
+
+# Seed the exact identifiers tested in the downloaded HTML on the empty fixture.
+wp('site','eval',r'''
+if (wp_get_environment_type()!=='staging' || home_url()!=='http://127.0.0.1:18775' ||
+    VibePort\Sentinel\Regression::status()['tests']) WP_CLI::error('Need a fresh staging fixture.');
+update_option('qa_hours_7431','sample_value_9285');
+$result=VibePort\Sentinel\Regression::create(['type'=>'option_equals','name'=>'Fixture label 6254',
+    'key'=>'qa_hours_7431','expected'=>'sample_value_9285']);
+if (is_wp_error($result)) WP_CLI::error($result->get_error_message());
+''')
+wp('site','vibeport','sentinel','staging','validate')
 with sync_playwright() as pw:
     b=pw.chromium.launch(executable_path=os.environ.get('VPS_CHROMIUM'),args=['--disable-dev-shm-usage','--single-process'])
     ctx=b.new_context()
@@ -47,6 +60,12 @@ with sync_playwright() as pw:
     try:
         assert view(s)['mode']=='staging' and not view(s).get('key')
         assert view(t)['mode']=='production' and not view(t).get('key')
+        with s.expect_download() as download:
+            click(s,'Download QA report')
+        html=download.value.path().read_text()
+        assert 'Evidence passed' in html and 'Site setting' in html
+        assert all(marker not in html for marker in ('qa_hours_7431','Fixture label 6254','sample_value_9285'))
+        print('PASS client report download and redaction')
         click(s,'Create signing key')
         key=field(s,'Staging public key').input_value()
         assert len(key)==64 and 'seed' not in str(view(s))
@@ -112,17 +131,44 @@ with sync_playwright() as pw:
         assert state['team'] and not state['can_approve']
         assert api(t,'approve',revision=state['revision'],artifact=digest,team=False)[0]==403
         assert not t.get_by_role('button',name='Approve evidence').count()
-        cmd=[os.environ['VPS_PHP'],os.environ['VPS_WP_CLI'],'--path='+str(qa/'prod')]
-        decision=r"""$s=VibePort\Sentinel\Review::status();
-        $r=VibePort\Sentinel\Review::change(['confirm'=>true,'action'=>'approve',
-            'revision'=>$s['revision'],'artifact'=>'__DIGEST__']);
-        if(is_wp_error($r)||$r['status']!=='approved'||$r['approver']===1)exit(1);"""
-        run(cmd+['--user=reviewer','eval',decision.replace('__DIGEST__',digest)],check=True)
+        rb=pw.chromium.launch(executable_path=os.environ.get('VPS_CHROMIUM'),args=['--disable-dev-shm-usage','--single-process'])
+        try:
+            rp=rb.new_page()
+            rp.on('dialog',lambda dialog:dialog.accept())
+            rp.on('pageerror',lambda err:errors.append(str(err)))
+            rp.goto('http://127.0.0.1:18776/wp-login.php',wait_until='domcontentloaded')
+            rp.fill('#user_login','reviewer')
+            rp.fill('#user_pass',(qa/'reviewer').read_text().strip())
+            rp.click('#wp-submit')
+            rp.goto('http://127.0.0.1:18776/wp-admin/admin.php?page=vibeport-review',wait_until='domcontentloaded')
+            field(rp,'Release ZIP').wait_for()
+            assert api(rp,'')[0]==403
+            assert api(rp,'unpair',revision=state['revision'])[0]==403
+            assert not rp.get_by_role('button',name='Unpair staging').count()
+            checks=rp.evaluate("""async ()=>{
+                const values=[];
+                for(const [path,op] of [['regression',null],['status',null],['report',null],['decision','pair'],['decision',null]]){
+                    const u=new URL(VPS_CONFIG.root);
+                    if(u.searchParams.has('rest_route'))u.searchParams.set('rest_route',u.searchParams.get('rest_route')+path);
+                    else u.pathname+=path;
+                    const r=await fetch(u,{method:op?'POST':'GET',headers:{'Content-Type':'application/json','X-WP-Nonce':VPS_CONFIG.nonce},body:op?JSON.stringify({action:op,confirm:true}):undefined});
+                    values.push(op||path!=='decision'?r.status:await r.json());
+                }return values;
+            }""")
+            assert checks[:4]==[403]*4 and 'key' not in checks[4] and 'history' not in checks[4]
+            field(rp,'Release ZIP').set_input_files(artifact)
+            size(rp)
+            click(rp,'Approve evidence')
+            rp.get_by_text('Current state · approved',exact=False).wait_for()
+            print('PASS dedicated reviewer screen, least privilege and independent ZIP approval')
+        finally:
+            rb.close()
+        wp('prod','vibeport','sentinel','integrity','check','--plugin=vibeport','--approved','--file='+str(artifact))
         approved=view(t)
         assert approved['status']=='approved' and approved['approver']!=state['importer']
         assert approved['history'][0]['artifact']==digest
         print('PASS ZIP digest, differing ZIP rejected, self-approval denied and independent approval recorded')
-        run([os.environ['VPS_PHP'],os.environ['VPS_WP_CLI'],'--path='+str(qa/'prod'),'eval',"""$s=get_option('vbp1_sentinel_review');$s['expires']=time()-1;update_option('vbp1_sentinel_review',$s);"""],check=True)
+        wp('prod','eval',"""$s=get_option('vbp1_sentinel_review');$s['expires']=time()-1;update_option('vbp1_sentinel_review',$s);""")
         assert view(t)['status']=='expired' and api(t,'approve',revision=view(t)['revision'])[0]==409
         click(t,'Refresh evidence')
         t.get_by_text('Review status · expired').wait_for()
@@ -150,7 +196,7 @@ with sync_playwright() as pw:
         print('PASS expiry, unpair, key rotation, Chromium 1280 and 390')
     except Exception:
         print('Test page errors',errors)
-        print(s.locator('#vps-app').inner_text()[-800:])
+        print('Staging page loaded',s.locator('#vps-app').count())
         raise
     finally:
         b.close()

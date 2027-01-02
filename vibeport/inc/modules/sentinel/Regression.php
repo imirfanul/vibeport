@@ -6,7 +6,7 @@ defined('ABSPATH') || exit;
 final class Regression {
     const TESTS='vbp1_sentinel_test_definitions',JOB='vbp1_sentinel_test_job',HISTORY='vbp1_sentinel_test_history';
     const MAX_TESTS=30,MAX_HISTORY=10,MAX_BODY=65536,RUN_TTL=900;
-    private const TYPES=['http_status','http_contains','http_absent','option_equals','post_meta_equals','post_status','woo_price','woo_stock','visual_compare'];
+    private const TYPES=['http_status','http_contains','http_absent','option_equals','post_meta_equals','post_status','woo_price','woo_stock','visual_compare','journey_cart','journey_form'];
     private static function error(string $msg,int $status=400): \WP_Error {return new \WP_Error('vps_regression',$msg,['status'=>$status]);}
     private static function executable() {
         if (!Telemetry::environment())return self::error('Regression execution is restricted to local, development and staging sites.',403);
@@ -14,6 +14,7 @@ final class Regression {
         return true;
     }
     private static function digest(string $s): string {return hash_hmac('sha256',$s,wp_salt('auth'));}
+    // Include imported measurements so any replacement invalidates the previous suite.
     public static function version(array $tests): string { return hash_hmac('sha256',wp_json_encode($tests),wp_salt('auth')); }
     private static function publicTest(array $t): array {unset($t['expected_hash'],$t['needle']);return $t;}
     private static function publicJob(array $j): array {unset($j['tests']);return $j;}
@@ -50,6 +51,9 @@ final class Regression {
                 if ($price===null) throw new \InvalidArgumentException('Use a nonnegative decimal price without currency or commas.');
                 $t['expected_hash']=self::digest($price);
             }
+        }elseif(isset(Journey::STEPS[$type])){
+            if (!self::path($a['path']??null)) throw new \InvalidArgumentException('Enter a public test path.');
+            $t['path']=$a['path'];
         }elseif($type==='visual_compare'){
             $limit=$a['basis_points']??null;
             if (!self::path($a['path']??null) || !is_int($limit) || $limit<0 || $limit>10000)
@@ -99,9 +103,10 @@ final class Regression {
         if (is_wp_error($allowed)) return $allowed;
         return StateLock::run('regression',static function()use($id,$input){
             $tests=get_option(self::TESTS,[]);
-            if (($tests[$id]['type']??'')!=='visual_compare') return self::error('Select a visual comparison test.',404);
+            $type=$tests[$id]['type']??'';
+            if ($type!=='visual_compare' && !isset(Journey::STEPS[$type])) return self::error('Select a browser test.',404);
             if ((get_option(self::JOB,[])['status']??'')==='running') return self::error('Finish or cancel the active suite first.',409);
-            try { $tests[$id]['visual']=Visual::measurement($tests[$id],$input); }
+            try { $tests[$id]['visual']=$type==='visual_compare'?Visual::measurement($tests[$id],$input):Journey::measurement($tests[$id],$input); }
             catch (\InvalidArgumentException $e) { return self::error($e->getMessage()); }
             StateLock::put(self::TESTS,$tests);
             return self::status();
@@ -170,6 +175,7 @@ final class Regression {
     }
     private static function execute(array $t): array {
         $type=$t['type'];
+        if (isset(Journey::STEPS[$type])) return Journey::evaluate($t);
         if ($type==='visual_compare') return Visual::evaluate($t);
         if ($type==='woo_stock' || $type==='woo_price') {
             if (!function_exists('wc_get_product')) return ['status'=>'inconclusive','message'=>'WooCommerce is unavailable.'];
@@ -233,7 +239,10 @@ final class Regression {
     }
 
     /** Initial release gate: evidence only; no automatic deployment or false safety guarantee. */
-    public static function gate(): array {
+    public static function gate(): array { return self::gateWithRun()['gate']; }
+
+    /** Keep the export rows bound to the exact history entry evaluated here. */
+    public static function gateWithRun(): array {
         $tests=(array)get_option(self::TESTS,[]);$hist=(array)get_option(self::HISTORY,[]);$last=$hist[0]??null;
         $snap=get_option(Jobs::SNAP,[]);$reasons=[];
         if(!Telemetry::environment())$reasons[]='Gate evaluation is diagnostic only; execute tests on an eligible non-production site.';
@@ -246,10 +255,10 @@ final class Regression {
         if(!$tests)$reasons[]='No regression tests configured.';
         $visualExpiry=null; $visualCount=0;
         foreach ($tests as $test) {
-            if ($test['type']!=='visual_compare') continue;
-            $visualCount++;
+            if ($test['type']==='visual_compare') $visualCount++;
+            elseif (!isset(Journey::STEPS[$test['type']])) continue;
             $visualExpiry=min($visualExpiry??PHP_INT_MAX,Visual::expires($test));
-            if (!Visual::current($test)) $reasons['visual']='A visual test needs a fresh comparison for this site.';
+            if (!Visual::current($test)) $reasons['visual']='A browser test needs fresh results for this site.';
         }
         $reasons=array_values($reasons);
         if(!$last)$reasons[]='No completed regression suite.';
@@ -270,6 +279,6 @@ final class Regression {
         $gate['visual_tests']=$visualCount;
         $gate['visual_expires']=$visualExpiry;
         $gate['brief']=self::brief($gate,$last['results']??[]);
-        return $gate;
+        return ['gate'=>$gate,'run'=>$last];
     }
 }

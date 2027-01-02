@@ -1,6 +1,7 @@
 <?php
 defined('WP_UNINSTALL_PLUGIN') || exit;
 global $wpdb;
+if (!is_multisite()) remove_role('vbp1_reviewer');
 wp_clear_scheduled_hook('vbp1_cleanup');
 foreach(['vbp1_','_transient_vbp1_','_transient_timeout_vbp1_'] as $prefix){
     $names=$wpdb->get_col($wpdb->prepare("SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s",$wpdb->esc_like($prefix).'%'));
