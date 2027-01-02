@@ -20,6 +20,12 @@ For hosted testing set PUBLIC_URL to a dedicated HTTPS origin, point LICENSE_DAT
 
 Use a browser binary with Playwright. Run `node tests.mjs` for simulated payments and `node site-test.mjs` for account, permission, support, download and mobile/desktop browser checks. Run `node journey-test.mjs` for the Contact Form 7 mapping checks. VP_CHROMIUM optionally selects a Chromium executable. No payments or external emails are sent by these tests. The public policy pages are preview copy requiring review before trading. See [launch criteria](../LAUNCH.md).
 
+## Invoice and license reports
+
+Sign in with the verified owner address. Under **Manage → Invoice and license reports**, choose inclusive UTC dates and download either CSV. The default window covers 30 days. A custom window can include up to 366 days and each invoice export supports 10,000 rows. Choose a shorter range for larger exports. Invoice rows use the payment event time and provider minor units. The totals show gross payments by currency before refunds or fees.
+
+Daily license counts begin after this update. Each successful server verification adds one check to its current plan. Assigning a new site slot also increments the assignment count. Released and reassigned slots count again. The counters contain no site addresses or customer identifiers. Cached WordPress checks do not contact the service. These counts do not measure unique sites. Keep invoice exports private.
+
 ## Client review
 
 A manager or workspace owner opens a site project and chooses **Request client review**. Enter an existing verified account other than your own, the SHA-256 of the release ZIP and a summary safe to share with the client. Send the ZIP through a trusted channel. The website stores the digest and does not host client ZIPs.

@@ -33,6 +33,9 @@ try{
   assert.equal((await submit('/register',{email:'user@example.org'},'','https://other.invalid')).status,403);
   const owner=await create(env.OWNER_EMAIL),user=await create('user@example.org'),guest=await create('guest@example.org');
   assert.equal((await get('/manage',guest)).status,403);
+  assert.equal((await get('/manage/reports?csv=invoices',guest)).status,403);
+  assert.equal((await get('/manage/reports?csv=usage',user)).status,403);
+  assert.equal((await get('/manage/reports')).status,303);
   assert.equal((await get('/manage',owner)).status,200);
   assert.equal((await get('/workspace?team=1',user)).status,403);
   const project={team:1,url:'https://client.example.org',notes:'<b>review</b>'};
@@ -110,7 +113,7 @@ try{
   await page.context().addCookies([{name:'vp_session',value:owner.split('=')[1],url:root}]);
   for(const width of [390,1280]){
     await page.setViewportSize({width,height:880});
-    for(const path of ['/','/register','/login','/features','/pricing','/integrations','/docs','/support','/journal','/changelog','/privacy','/terms','/refunds','/workspace','/manage','/billing','/review?id=1']){
+    for(const path of ['/','/register','/login','/features','/pricing','/integrations','/docs','/support','/journal','/changelog','/privacy','/terms','/refunds','/workspace','/manage','/manage/reports','/billing','/review?id=1']){
       const r=await page.goto(root+path);assert.equal(r.status(),200,path);
       if(path==='/'){await page.locator('summary').first().click();assert.equal(await page.locator('#demo details[open]').count(),1);}
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),width+path);
@@ -164,5 +167,5 @@ try{
   assert.equal((await client.reload()).status(),403);
   console.log('PASS mobile signup, client discussion, approval and desktop revocation through real forms');
   assert.deepEqual(errors,[]);
-  console.log('PASS 17 routes at 390 and 1280 px, interactive report example and browser errors');
+  console.log('PASS 18 routes at 390 and 1280 px, interactive report example and browser errors');
 }finally{await browser?.close();app.close();}

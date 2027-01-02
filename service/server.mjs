@@ -115,7 +115,7 @@ export function licensing(env=process.env,stripe,sendMail){
           const ours=id&&get('SELECT customer FROM licenses WHERE sub=?',id);
           if(ours&&ours.customer===invoice.customer){
             const at=Number(event.created)*1000;
-            guard(Number.isSafeInteger(at)&&at>0);
+            guard(Number.isSafeInteger(at)&&at>0&&at<8640000000000000);
             if(paidEvent){
               guard(Number.isSafeInteger(invoice.amount_paid)&&/^[a-z]{3}$/.test(invoice.currency));
               run('INSERT OR IGNORE INTO payments VALUES(?,?,?,?)',invoice.id,invoice.amount_paid,invoice.currency,at);
@@ -217,11 +217,16 @@ export function licensing(env=process.env,stripe,sendMail){
       // Always re-read subscription state when a WordPress verification reaches the server.
       const sub=await stripe.subscriptions.retrieve(rec.sub);
       const plan=tier(sub);guard(plan&&sub.customer===rec.customer,403);
-      guard(get('SELECT sub FROM licenses WHERE sub=? AND license_digest=?',rec.sub,sha(key)),401);
-      const devices=db.prepare('SELECT site FROM devices WHERE sub=? ORDER BY created,rowid').all(rec.sub).map(r=>r.site);
-      const index=devices.indexOf(site);
-      guard((index<0?devices.length:index)<plan.limit,403);
-      if(index<0)run('INSERT INTO devices VALUES (?,?,?)',rec.sub,site,Date.now());
+      transaction(()=>{
+        guard(get('SELECT sub FROM licenses WHERE sub=? AND license_digest=?',rec.sub,sha(key)),401);
+        const devices=db.prepare('SELECT site FROM devices WHERE sub=? ORDER BY created,rowid').all(rec.sub).map(r=>r.site);
+        const index=devices.indexOf(site);
+        guard((index<0?devices.length:index)<plan.limit,403);
+        if(index<0)run('INSERT INTO devices VALUES (?,?,?)',rec.sub,site,Date.now());
+        run(`INSERT INTO daily_usage VALUES(?,?,1,?) ON CONFLICT(day,plan)
+          DO UPDATE SET checks=checks+1,activations=activations+excluded.activations`,
+          new Date().toISOString().slice(0,10),plan.plan,Number(index<0));
+      });
       return json(200,{...plan,valid:true});
     }catch(e){
       const status=[400,401,403,404,405,409,413,429].includes(e.statusCode)?e.statusCode:503;
