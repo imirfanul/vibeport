@@ -1,3 +1,4 @@
+import {hash} from './site/accounts.mjs';
 import assert from 'node:assert/strict';
 import {once} from 'node:events';
 import {execFile} from 'node:child_process';
@@ -25,7 +26,7 @@ try{
   const owner=await signup('owner@example.org'),other=await signup('other@example.org');
   const site=process.env.VPS_WP_ROOT?'https://127.0.0.1:18781':'https://store.example.org';
   const project={project:1};
-  const health={wordpress:'7.2',php:'8.4.29',plugin:'0.12.0',environment:'staging',tests:2,suite:'passed'};
+  const health={wordpress:'7.2',php:'8.4.29',plugin:'0.12.1',environment:'staging',tests:2,suite:'passed'};
   assert.equal((await post('/project',{team:1,url:site,notes:'private'},owner)).status,303);
   assert.equal((await post('/project',{team:2,url:site,notes:'other'},other)).status,303);
   const start=async()=>{
@@ -73,6 +74,18 @@ try{
   await success(request('disconnect',next,{site}));
   assert.equal((await request('publish',next,{site,health})).status,401);
   console.log('PASS one-time codes, expiry, project isolation, payload limits, stale status, local and remote revocation');
+  const credential='vph_'+'c'.repeat(64);
+  const captured=Date.now()*1000;
+  const confirmed=await request('pair',await start(),{site,health,captured,credential:hash(credential)});
+  assert.equal(confirmed.status,200);
+  assert.equal((await confirmed.json()).token,undefined);
+  await success(request('publish',credential,{site,health:{...health,tests:12},captured:captured+2}));
+  for(const ts of [captured+1,captured+2,undefined])
+    assert.equal((await request('publish',credential,{site,health,captured:ts})).status,409);
+  assert.match(await get(owner),/12 saved tests/);
+  await revoke();
+  assert.equal((await (await request('publish',credential,{site,health})).json()).error,'health_grant_inactive');
+  console.log('PASS pre-saved credentials, structured revocation and out-of-order delivery');
   if(process.env.VPS_WP_ROOT){
     assert.equal(process.env.VPS_DISPOSABLE_TEST,'1');
     const wp=async (cmd,pairing='')=>{
@@ -84,15 +97,64 @@ try{
       assert.equal(r.stdout.trim(),'OK');
     };
     await wp("if(VibePort\\opt('workspace_health'))WP_CLI::error('Requires unused fixture.');echo 'OK';");
-    const pairWP=async()=>wp(`$op('pair');if(!wp_next_scheduled('vbp1_workspace_health')||str_contains(serialize(VibePort\\opt('workspace_health')),'vph_'))WP_CLI::error('Credential or schedule failed.');echo 'OK';`,await start());
-    await pairWP();
-    assert.match(await get(owner),/VibePort 0\.12\.0/);
-    await wp("do_action('vbp1_workspace_health');if(!VibePort\\opt('health_receipt')) WP_CLI::error('No confirmation.');echo 'OK';");
+    const checkStorage=String.raw`
+      $g=VibePort\opt('workspace_health');
+      $box=base64_decode($g['secret'],true); $nonce=base64_decode($g['nonce'],true);
+      $key=sodium_crypto_secretbox_open($box,$nonce,hash('sha256',wp_salt('auth'),true));
+      if(!wp_next_scheduled('vbp1_workspace_health')||!is_string($key)||!preg_match('/^vph_[a-f0-9]{64}$/D',$key)||
+         str_contains(serialize($g),$key)||sodium_crypto_secretbox_open($box,$nonce,random_bytes(32))!==false)
+        WP_CLI::error('Credential or schedule failed.');`;
+    const pairWP=async()=>wp("$op('pair');"+checkStorage+"echo 'OK';",await start());
+    await wp(String.raw`
+      add_filter('http_response',function(){return new WP_Error('fixture','Lost response');});
+      try{$op('pair');}catch(Throwable $e){}
+      if(VibePort\opt('health_receipt')) WP_CLI::error('Unexpected receipt.');
+      `+checkStorage+"wp_clear_scheduled_hook('vbp1_workspace_health');echo 'OK';",await start());
+    assert.match(await get(owner),/VibePort 0\.12\.1/);
+    await wp(String.raw`
+      if(!wp_next_scheduled('vbp1_workspace_health')) WP_CLI::error('Schedule missing.');
+      $op('send');
+      add_filter('pre_http_request',function(){return ['response'=>['code'=>401],'body'=>'Proxy error'];});
+      do_action('vbp1_workspace_health');
+      if(!VibePort\opt('workspace_health')||!VibePort\opt('health_failure'))WP_CLI::error('Temporary failure lost grant.');
+      echo 'OK';`);
+    await wp(String.raw`
+      add_filter('pre_option_'.VibePort\Sentinel\Regression::TESTS,fn()=>[[],[],[],[]]);
+      do_action('vbp1_workspace_health');
+      if(!VibePort\opt('health_receipt')||VibePort\opt('health_failure'))WP_CLI::error('Missing receipt.');
+      echo 'OK';`);
+    assert.match(await get(owner),/4 saved tests/);
     await revoke();
     await wp("do_action('vbp1_workspace_health');if(VibePort\\opt('workspace_health')||wp_next_scheduled('vbp1_workspace_health')) WP_CLI::error('Revocation failed.');echo 'OK';");
     await pairWP();
     await wp("$op('disconnect');echo 'OK';");
     assert.doesNotMatch(await get(owner),/Last completed suite/);
+    await pairWP();
+    await wp(String.raw`
+      add_filter('pre_http_request',fn()=>new WP_Error('offline','Offline'));
+      VibePort\suspend();
+      if(!VibePort\opt('workspace_health')||wp_next_scheduled('vbp1_workspace_health')) WP_CLI::error('Lost disconnect retry.');
+      echo 'OK';`);
+    assert.match(await get(owner),/Last completed suite/);
+    await wp(String.raw`do_action('vbp1_workspace_health');if(VibePort\opt('workspace_health'))WP_CLI::error('Retry failed.');echo 'OK';`);
+    assert.doesNotMatch(await get(owner),/Last completed suite/);
+    await pairWP();
+    await wp(String.raw`
+      $original=VibePort\opt('workspace_health');
+      add_filter('pre_http_request',function()use($original){
+        $replacement=$original;$replacement['id']='fixture-replacement';VibePort\put('workspace_health',$replacement);
+        return ['response'=>['code'=>401],'body'=>'{"error":"health_grant_inactive"}'];
+      });
+      do_action('vbp1_workspace_health');
+      if((VibePort\opt('workspace_health')['id']??'')!=='fixture-replacement')WP_CLI::error('Replaced grant removed.');
+      VibePort\put('workspace_health',$original);echo 'OK';`);
+    await wp(String.raw`
+      define('WP_UNINSTALL_PLUGIN','vibeport/vibeport.php');
+      require VibePort\BASE.'/uninstall.php';
+      if(VibePort\opt('workspace_health'))WP_CLI::error('Grant retained on uninstall.');
+      echo 'OK';`);
+    assert.doesNotMatch(await get(owner),/Last completed suite/);
+    console.log('PASS lost response recovery, clock ordering, temporary denial, event repair, stale request, deactivation retry and uninstall');
     console.log('PASS WordPress admin pairing, encrypted credential storage, WP-Cron publication, owner revocation, re-pair and plugin disconnect');
   }
 }finally{

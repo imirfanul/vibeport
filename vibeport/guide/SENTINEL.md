@@ -1,6 +1,6 @@
 # Sentinel — VibePort change intelligence
 
-**One plugin.** Sentinel is included in the VibePort 0.12.0 development preview as a local admin workspace tab. It is not a standalone installable plugin. Use a disposable/staging site with a restorable backup. The existing VibePort connections, Studio, reviews, proposals and licensing are independent of Sentinel.
+**One plugin.** Sentinel is included in the VibePort 0.12.1 development preview as a local admin workspace tab. It is not a standalone installable plugin. Use a disposable/staging site with a restorable backup. The existing VibePort connections, Studio, reviews, proposals and licensing are independent of Sentinel.
 
 ## Start here
 
@@ -209,7 +209,7 @@ The request, scan, test evidence and any imported visual measurements each expir
 
 The report includes a random request code, scan and run IDs, test and visual counts, ZIP digest, timestamps, coverage flag, optional Git head and Git warning count. It is signed, not encrypted. Keep it private. The signing identity uses a random non-autoloaded option with the staging URL and WordPress auth salt. Production stores the public key, current review and up to 20 local activity entries with admin IDs, timestamps, action names, ZIP digests, team policy, key prefixes and run IDs where available. Expired records remain historical. Uninstall removes the module options. No key material or review actions are exposed through the assistant tools.
 
-## Browser journeys in 0.12.0
+## Browser journeys in 0.12.1
 
 Use only a disposable loopback clone configured as local or development. Disable external integrations, webhooks and background jobs. Set `define('VIBEPORT_DISPOSABLE_JOURNEYS', true);` in the fixture's wp-config.php. This intentionally suppresses WordPress mail site-wide and skips Contact Form 7 mail. Third-party hooks can still run. Use synthetic data and discard the fixture afterwards. Never enable the switch on a shared or live installation.
 
@@ -225,7 +225,7 @@ On a single-site installation an administrator can assign **VibePort Release Rev
 
 ## Verify installed plugin files
 
-Run `wp vibeport sentinel integrity check --plugin=vibeport --file=/private/VibePort-0.12.0.zip` on the installation to compare a plugin folder with the corresponding ZIP. Add `--approved` to require a current approval for the exact digest on the receiving site. A comparison without that flag checks only file parity. No ZIP is extracted and no files are repaired. A match returns zero. Differences produce a nonzero exit code and a local list of added, missing and changed files. Keep that output private. PHP zip is required. Use one matching folder, up to 5,000 entries, 64 MiB compressed and 256 MiB expanded. Symlinks are unsupported. Pause updates during verification. Two directory passes check for changes, but they cannot provide an atomic filesystem snapshot. If interrupted, retry with a stable folder. The same 256 MiB limit applies to installed files with matching paths.
+Run `wp vibeport sentinel integrity check --plugin=vibeport --file=/private/VibePort-0.12.1.zip` on the installation to compare a plugin folder with the corresponding ZIP. Add `--approved` to require a current approval for the exact digest on the receiving site. A comparison without that flag checks only file parity. No ZIP is extracted and no files are repaired. A match returns zero. Differences produce a nonzero exit code and a local list of added, missing and changed files. Keep that output private. PHP zip is required. Use one matching folder, up to 5,000 entries, 64 MiB compressed and 256 MiB expanded. Symlinks are unsupported. Pause updates during verification. Two directory passes check for changes, but they cannot provide an atomic filesystem snapshot. If interrupted, retry with a stable folder. The same 256 MiB limit applies to installed files with matching paths.
 
 ## Client QA report
 

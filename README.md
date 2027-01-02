@@ -4,10 +4,10 @@
 
 Turn a brief into a page draft, adjust a heading on mobile or build an interactive quote calculator. Your assistant proposes the change. You inspect it in WordPress and decide what goes live.
 
-[**Download VibePort 0.12.0 for WordPress (development preview)**](dist/VibePort-0.12.0.zip) · [Features](#features-and-capabilities) · [Install](#installation) · [How it works](#how-vibeport-works) · [Examples](#practical-examples) · [Tool catalog](vibeport/guide/TOOLS.md)
+[**Download VibePort 0.12.1 for WordPress (development preview)**](dist/VibePort-0.12.1.zip) · [Features](#features-and-capabilities) · [Install](#installation) · [How it works](#how-vibeport-works) · [Examples](#practical-examples) · [Tool catalog](vibeport/guide/TOOLS.md)
 
 > [!IMPORTANT]
-> **0.12.0 Sentinel development preview:** Test classic and block checkout, variations, Contact Form 7, WPForms, navigation and search on a disposable clone. Schedule saved suites in Test Studio. Export a printable QA report, assign a dedicated release reviewer and compare installed files with the approved ZIP. Signing requires native PHP sodium. Browser checks use the [optional local runner](service/README.md#disposable-browser-journeys), which supports custom text and email field names. Sentinel remains part of the single VibePort plugin. Read the [Sentinel guide](vibeport/guide/SENTINEL.md) and [development roadmap](ROADMAP.md).
+> **0.12.1 Sentinel development preview:** Test classic and block checkout, variations, Contact Form 7, WPForms, navigation and search on a disposable clone. Schedule saved suites in Test Studio. Export a printable QA report, assign a dedicated release reviewer and compare installed files with the approved ZIP. Signing requires native PHP sodium. Browser checks use the [optional local runner](service/README.md#disposable-browser-journeys), which supports custom text and email field names. Sentinel remains part of the single VibePort plugin. Read the [Sentinel guide](vibeport/guide/SENTINEL.md) and [development roadmap](ROADMAP.md).
 
 > **VibePort is a staging development preview.** Start on a copy of your site with a restorable backup. Some actions affect published content immediately after approval. Check [builder compatibility](#builder-compatibility) before editing a client site.
 
@@ -43,7 +43,7 @@ The core plugin runs on your WordPress server without Node.js or Composer. You c
 
 ### WordPress dashboard
 
-1. Download [VibePort-0.12.0.zip](dist/VibePort-0.12.0.zip). Keep it zipped.
+1. Download [VibePort-0.12.1.zip](dist/VibePort-0.12.1.zip). Keep it zipped.
 2. Sign in to your staging site as an administrator. Open **Plugins → Add Plugin → Upload Plugin**.
 3. Choose the file, select **Install Now**, then **Activate Plugin**.
 4. Open **VibePort → Overview**. You should see **Open Studio** and **Try a sample draft**.
@@ -58,11 +58,11 @@ The core plugin runs on your WordPress server without Node.js or Composer. You c
 Run these commands from your WordPress root, replacing the example path with the downloaded file’s absolute path.
 
 ```bash
-wp plugin install /absolute/path/to/VibePort-0.12.0.zip --activate
+wp plugin install /absolute/path/to/VibePort-0.12.1.zip --activate
 wp plugin status vibeport
 ```
 
-Check for **Active** and version **0.12.0**. To verify a repository checkout on Linux, run `sha256sum -c SHA256SUMS` from the [dist directory](dist/).
+Check for **Active** and version **0.12.1**. To verify a repository checkout on Linux, run `sha256sum -c SHA256SUMS` from the [dist directory](dist/).
 
 For SFTP, extract the plugin ZIP and upload the single `vibeport` folder to `wp-content/plugins/`. Confirm the main file is at `wp-content/plugins/vibeport/vibeport.php`. Activate it under **Plugins → Installed Plugins**. Network activation is unsupported.
 

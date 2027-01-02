@@ -233,6 +233,7 @@ export function licensing(env=process.env,stripe,sendMail){
     }catch(e){
       const status=[400,401,403,404,405,409,413,429].includes(e.statusCode)?e.statusCode:503;
       if(res.headersSent)return res.end();
+      if(status===401&&e.healthInactive)return json(401,{error:'health_grant_inactive'});
       if(req.headers.accept?.includes('text/html')&&!req.url.startsWith('/api/')&&!req.url.startsWith('/webhook')){
         const reason={400:'Check the fields and try again.',403:'Sign in with the account that has access to this item.',409:'Check the latest status, account address and any pending checkout before retrying.',429:'Too many attempts. Wait a few minutes before retrying.'};
         return html(status,screen('Unable to complete your request','<p>'+(reason[status]||'Please try again later.')+'</p><a href="/workspace">Workspace</a> · <a href="/billing">Billing</a> · <a href="/support">Support</a>'));

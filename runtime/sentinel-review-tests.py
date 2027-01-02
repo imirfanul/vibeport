@@ -3,7 +3,7 @@ from pathlib import Path
 import os
 from hashlib import sha256
 from subprocess import run
-artifact=Path(__file__).resolve().parents[1]/'dist/VibePort-0.12.0.zip'
+artifact=Path(__file__).resolve().parents[1]/'dist/VibePort-0.12.1.zip'
 digest=sha256(artifact.read_bytes()).hexdigest()
 # Disposable loopback installations only. See DEVELOPMENT.md for fixture layout.
 if os.getenv('VPS_DISPOSABLE_TEST')!='1':
