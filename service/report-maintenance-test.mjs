@@ -1,0 +1,50 @@
+import {DatabaseSync} from 'node:sqlite';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import assert from 'node:assert/strict';
+import {once} from 'node:events';
+import {licensing} from './server.mjs';
+import {prepareReports} from './prepare-reports.mjs';
+
+const temp=mkdtempSync(join(tmpdir(),'vbp-reports-'));
+const env={PUBLIC_URL:'http://127.0.0.1:8787',LICENSE_DATABASE:join(temp,'test.sqlite'),OWNER_EMAIL:'owner@example.org'};
+const mail=[];
+const app=licensing(env,undefined,async m=>mail.push(m));
+const db=new DatabaseSync(env.LICENSE_DATABASE);
+const original=console.error;
+try{
+  const indexed=()=>db.prepare("SELECT 1 FROM sqlite_schema WHERE type='index' AND name='payment_time'").get();
+  assert.ok(!indexed());
+  db.exec('BEGIN IMMEDIATE');
+  assert.throws(()=>prepareReports(env.LICENSE_DATABASE),/locked/);
+  db.exec('ROLLBACK');
+  prepareReports(env.LICENSE_DATABASE);
+  prepareReports(env.LICENSE_DATABASE);
+  assert.ok(indexed());
+  app.listen(0,'127.0.0.1');await once(app,'listening');
+  const base='http://127.0.0.1:'+app.address().port;
+  const post=(path,data)=>fetch(base+path,{method:'POST',redirect:'manual',headers:{origin:env.PUBLIC_URL},body:new URLSearchParams(data)});
+  await post('/register',{email:env.OWNER_EMAIL});
+  const token=new URL(mail[0].text.split('\n').pop()).searchParams.get('token');
+  const response=await post('/verify',{token,password:'fixture password example'});
+  const cookie=response.headers.get('set-cookie').split(';')[0];
+  const report=()=>fetch(base+'/manage/reports',{headers:{cookie}});
+  db.exec("INSERT INTO daily_usage VALUES('2027-01-02','solo',1,1)");
+  assert.match(await (await report()).text(),/First recorded check on 2027-01-02 UTC/);
+  db.exec('ALTER TABLE daily_usage RENAME TO offline_fixture');
+  const logs=[];
+  console.error=entry=>logs.push(JSON.parse(entry));
+  const failure=await report();
+  assert.equal(failure.status,503);
+  assert.doesNotMatch(await failure.text(),/daily_usage|owner@example.org/);
+  assert.equal(logs.length,1);
+  assert.deepEqual(Object.keys(logs[0]).sort(),['at','event']);
+  assert.equal(logs[0].event,'report_query_failed');
+  console.log('PASS startup, busy writer, repeat migration, reporting coverage and redacted failure diagnostics');
+}finally{
+  console.error=original;
+  db.close();
+  await new Promise(resolve=>app.close(resolve));
+  rmSync(temp,{recursive:true,force:true});
+}
