@@ -85,12 +85,23 @@ try{
   assert.equal((await submit('/archive',{team:1,project:2},owner)).status,303);
   assert.equal((await submit('/instructions',edit,owner)).status,303);
   console.log('PASS single-project isolation, role changes, stale edits, revocation, departure and workspace transition');
+  const brand={team:1,name:'Example & Partners',color:'blue'};
+  assert.equal((await submit('/branding',brand,user)).status,403);
+  assert.equal((await submit('/branding',{...brand,color:'invalid'},owner)).status,400);
+  assert.equal((await submit('/branding',brand,owner)).status,303);
   const digest='a'.repeat(64);
   const request={project:1,email:'guest@example.org',digest,message:'Staging <checkout> revision'};
   assert.equal((await submit('/reviews/request',request,user)).status,403);
   assert.equal((await submit('/reviews/request',{...request,email:env.OWNER_EMAIL},owner)).status,409);
   assert.equal((await submit('/reviews/request',request,owner)).status,303);
   assert.equal(sent.at(-1).to,'guest@example.org');
+  assert.equal((await submit('/branding',{...brand,name:'Next agency'},owner)).status,303);
+  assert.equal((await get('/review/print?id=1',user)).status,403);
+  const printed=await (await get('/review/print?id=1',guest)).text();
+  assert.match(printed,/Example &amp; Partners/);
+  assert.match(printed,/Staging &lt;checkout&gt; revision/);
+  assert.match(printed,/No decision recorded/);
+  assert.doesNotMatch(printed,/Next agency|New instructions|example.org@|owner@|guest@|VibePort/);
   assert.match(await (await get('/workspace',guest)).text(),/Review #1/);
   const review=await (await get('/review?id=1',guest)).text();
   assert.match(review,/Staging &lt;checkout&gt; revision/);
@@ -105,13 +116,21 @@ try{
   assert.equal((await submit('/reviews/decide',decision,guest)).status,303);
   assert.equal((await submit('/reviews/decide',{...decision,decision:'Changes requested'},guest)).status,409);
   assert.equal((await submit('/reviews/comment',{id:1,message:'Late note'},guest)).status,409);
+  const signed=await (await get('/review/print?id=1',guest)).text();
+  assert.match(signed,/Approved/);assert.match(signed,/Matches my copy/);
+  assert.doesNotMatch(signed,/Mobile &lt;issue&gt;/);
   assert.equal((await submit('/reviews/revoke',{id:1},guest)).status,403);
   assert.equal((await submit('/reviews/revoke',{id:1},owner)).status,303);
   assert.equal((await get('/review?id=1',guest)).status,403);
+  assert.equal((await get('/review/print?id=1',guest)).status,403);
+  assert.equal((await get('/review/print?id=1',owner)).status,200);
   assert.match(await (await get('/review?id=1',owner)).text(),/Matches my copy/);
   assert.equal((await submit('/reviews/request',{...request,digest:'c'.repeat(64)},owner)).status,303);
   assert.equal((await submit('/reviews/decide',{...decision,id:2,digest:'c'.repeat(64),decision:'Changes requested',message:'Fix layout'},guest)).status,303);
   assert.match(await (await get('/review?id=2',owner)).text(),/Changes requested/);
+  assert.match(await (await get('/review/print?id=2',guest)).text(),/Next agency.*Changes requested/s);
+  assert.equal((await submit('/branding',{...brand,name:''},owner)).status,303);
+  console.log('PASS per-workspace report identity, frozen branding, private fields excluded and revoked access');
   assert.equal((await submit('/reviews/request',request,owner)).status,303);
   assert.equal((await submit('/reviews/revoke',{id:3},owner)).status,303);
   assert.equal((await submit('/reviews/decide',{...decision,id:3},guest)).status,403);
@@ -147,7 +166,7 @@ try{
   await page.context().addCookies([{name:'vp_session',value:owner.split('=')[1],url:root}]);
   for(const width of [390,1280]){
     await page.setViewportSize({width,height:880});
-    for(const path of ['/','/register','/login','/features','/pricing','/integrations','/docs','/support','/journal','/changelog','/privacy','/terms','/refunds','/workspace','/manage','/manage/reports','/billing','/review?id=1']){
+    for(const path of ['/','/register','/login','/features','/pricing','/integrations','/docs','/support','/journal','/changelog','/privacy','/terms','/refunds','/workspace','/manage','/manage/reports','/billing','/review?id=1','/review/print?id=1']){
       const r=await page.goto(root+path);assert.equal(r.status(),200,path);
       if(path==='/'){await page.locator('summary').first().click();assert.equal(await page.locator('#demo details[open]').count(),1);}
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),width+path);
@@ -159,6 +178,10 @@ try{
       if(process.env.VP_SCREEN_DIR&&['/','/workspace'].includes(path))await page.screenshot({path:process.env.VP_SCREEN_DIR+'/site'+width+(path==='/'?'home':'hub')+'.png'});
     }
   }
+  const pdf=await page.pdf({format:'A4',displayHeaderFooter:false});
+  assert.equal(pdf.subarray(0,5).toString(),'%PDF-');
+  assert.ok(pdf.length>1000);
+  console.log('PASS A4 print rendering from the private client report');
   const client=await browser.newPage({viewport:{width:390,height:880}});
   client.setDefaultTimeout(6500);
   client.on('pageerror',e=>errors.push(e.message));
@@ -220,5 +243,5 @@ try{
   console.log('PASS desktop project sharing and revocation with mobile notes editing');
   console.log('PASS mobile signup, client discussion, approval and desktop revocation through real forms');
   assert.deepEqual(errors,[]);
-  console.log('PASS 18 routes at 390 and 1280 px, interactive report example and browser errors');
+  console.log('PASS 19 routes at 390 and 1280 px, interactive report example and browser errors');
 }finally{await browser?.close();app.close();}
