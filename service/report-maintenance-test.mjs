@@ -19,6 +19,11 @@ try{
   db.exec('BEGIN IMMEDIATE');
   assert.throws(()=>prepareReports(env.LICENSE_DATABASE),/locked/);
   db.exec('ROLLBACK');
+  for(const target of ['licenses(customer)','payments(invoice,received)','payments(received,invoice) WHERE amount>0']){
+    db.exec('CREATE INDEX payment_time ON '+target);
+    assert.throws(()=>prepareReports(env.LICENSE_DATABASE),/Conflicting payment_time/);
+    db.exec('DROP INDEX payment_time');
+  }
   prepareReports(env.LICENSE_DATABASE);
   prepareReports(env.LICENSE_DATABASE);
   assert.ok(indexed());
@@ -32,6 +37,15 @@ try{
   const report=()=>fetch(base+'/manage/reports',{headers:{cookie}});
   db.exec("INSERT INTO daily_usage VALUES('2027-01-02','solo',1,1)");
   assert.match(await (await report()).text(),/First recorded check on 2027-01-02 UTC/);
+  db.exec('DROP INDEX payment_time');
+  db.exec("WITH RECURSIVE s(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM s WHERE n<10020) INSERT INTO payments SELECT 'in_'||n,100,'usd',1704067200000 FROM s");
+  const url=base+'/manage/reports?from=2024-01-01&to=2024-01-01';
+  const read=url=>fetch(url,{headers:{cookie}});
+  assert.match(await (await read(url)).text(),/10020 invoices/);
+  assert.equal((await read(url+'&csv=invoices')).status,413);
+  assert.equal((await read(url+'&csv=usage')).status,200);
+  assert.match(await (await read(base+'/manage')).text(),/1002000 minor units/);
+  console.log('PASS index definition checks and worker reports with 10,020 unindexed rows');
   db.exec('ALTER TABLE daily_usage RENAME TO offline_fixture');
   const logs=[];
   console.error=entry=>logs.push(JSON.parse(entry));

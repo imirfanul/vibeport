@@ -1,5 +1,5 @@
 import {esc} from './pages.mjs';
-import {form,hidden,check} from './accounts.mjs';
+import {form,hidden,check,hash} from './accounts.mjs';
 
 const palette={pine:'#12644b',blue:'#244fa6',plum:'#703369',slate:'#344455'};
 const date=value=>new Date(value).toISOString().slice(0,16).replace('T',' ')+' UTC';
@@ -19,17 +19,19 @@ export function printable(db){
       SELECT NEW.id,b.name,b.color FROM report_brand b JOIN projects p ON p.team=b.team WHERE p.id=NEW.project;
     END;
   `);
+  const revision=team=>hash(JSON.stringify(db.prepare('SELECT name,color FROM report_brand WHERE team=?').get(team)??null));
   function settings(team){
-    const current=db.prepare('SELECT * FROM report_brand WHERE team=?').get(team);
+    const current=db.prepare('SELECT name,color FROM report_brand WHERE team=?').get(team);
     const choices=Object.keys(palette).map(name=>'<option '+(current?.color===name?'selected':'')+'>'+name+'</option>').join('');
     return '<details><summary>Client report branding</summary><p>New requests use this identity. Leave the agency name blank to return to neutral reports. Existing reports keep their original branding.</p>'+
-      form('/branding',hidden('team',team)+'<label>Agency name<input maxlength="80" name="name" value="'+esc(current?.name)+'"></label>'+
+      form('/branding',hidden('team',team)+hidden('branding_revision',hash(JSON.stringify(current??null)))+'<label>Agency name<input maxlength="80" name="name" value="'+esc(current?.name)+'"></label>'+
         '<label>Accent color<select name="color">'+choices+'</select></label>','Save branding')+'</details>';
   }
   function save(team,data){
     const color=data.get('color');
     const name=data.get('name')?.trim();
     check(typeof name==='string'&&name.length<=80&&Object.hasOwn(palette,color));
+    check(data.get('branding_revision')===revision(team),409);
     if(!name)return db.prepare('DELETE FROM report_brand WHERE team=?').run(team);
     db.prepare('INSERT INTO report_brand VALUES(?,?,?) ON CONFLICT(team) DO UPDATE SET name=excluded.name,color=excluded.color').run(team,name,color);
   }
