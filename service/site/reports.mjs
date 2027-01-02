@@ -18,12 +18,18 @@ const line=values=>values.map(csvCell).join(',')+'\r\n';
 
 export function reports(db){
   db.exec(`
-    CREATE INDEX IF NOT EXISTS payment_time ON payments(received,invoice);
     CREATE TABLE IF NOT EXISTS daily_usage(
       day TEXT NOT NULL,plan TEXT NOT NULL,checks INTEGER NOT NULL,activations INTEGER NOT NULL,
       PRIMARY KEY(day,plan)
     );`);
-  const all=(q,...args)=>db.prepare(q).all(...args);
+  const all=(q,...args)=>{
+    try{return db.prepare(q).all(...args);}
+    catch(error){
+      // Never include SQL, invoice IDs, query parameters or account data in logs.
+      console.error(JSON.stringify({event:'report_query_failed',at:new Date().toISOString()}));
+      throw error;
+    }
+  };
   return ({user,owner,url,req,res,page,redirect})=>{
     if(!user)return redirect('/login');
     check(owner,403);
@@ -35,6 +41,8 @@ export function reports(db){
     const from=date(start),to=date(end);
     const file=params.get('csv');
     const usage=all('SELECT * FROM daily_usage WHERE day BETWEEN ? AND ? ORDER BY day,plan',from,to);
+    const first=all('SELECT min(day) first FROM daily_usage')[0].first;
+    const coverage=first?'First recorded check on '+esc(first)+' UTC. Earlier activity was not backfilled.':'No successful checks recorded yet.';
     const filter=' FROM payments WHERE received>=? AND received<?';
     const args=[start,end+day];
     const totals=all('SELECT currency,count(*) n,sum(amount) amount'+filter+' GROUP BY currency ORDER BY currency',...args);
@@ -66,7 +74,7 @@ export function reports(db){
       '<label>Through<input type="date" required name="to" value="'+to+'"></label><button>Apply dates</button></form>'+
       '<section class="panel section"><h2>Paid invoices</h2><p>Gross payments recorded by invoice events. Excludes refunds and fees. Amounts use each currency’s minor unit.</p>'+
       (money||'<p>No payments in this period.</p>')+link('invoices')+'</section>'+
-      '<section class="panel"><h2>License activity</h2><p>Successful server checks and newly assigned slots. Reassigning a released slot counts again. Cached WordPress checks are excluded.</p>'+
+      '<section class="panel"><h2>License activity</h2><p>'+coverage+'</p><p>Successful server checks and newly assigned slots. Reassigning a released slot counts again. Cached WordPress checks are excluded.</p>'+
       (sites||'<p>No license activity in this period.</p>')+link('usage')+'</section>');
   };
 }
