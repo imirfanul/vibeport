@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto';
 import {invoices} from './invoice-query.mjs';
 import {projectAccess} from './project-access.mjs';
 import {reports} from './reports.mjs';
@@ -12,7 +13,7 @@ const item=(name,id)=>hidden(name,id);
 const roles=['viewer','editor','manager'];
 const selector=(role,own=true)=>'<label>Role<select name="role">'+roles.filter(r=>own||r!=='manager').map(r=>'<option '+(role===r?'selected':'')+'>'+r+'</option>').join('')+'</select></label>';
 const date=at=>new Date(at).toISOString().slice(0,10);
-const routes=['/branding','/project-grant','/project-revoke','/project-role','/shared-edit','/shared-leave','/workspace','/manage','/team','/rename','/invite','/accept','/withdraw','/role','/remove','/project','/instructions','/archive','/ticket','/reply','/close'];
+const routes=['/branding','/project-grant','/project-revoke','/project-role','/shared-edit','/shared-leave','/workspace','/manage','/team','/rename','/invite','/retry-invite','/accept','/withdraw','/role','/remove','/project','/instructions','/archive','/ticket','/reply','/close'];
 export function workspace({db,auth,origin,health}){
   db.exec(`
     CREATE TABLE IF NOT EXISTS payments(invoice TEXT PRIMARY KEY,amount INTEGER NOT NULL,currency TEXT NOT NULL,received INTEGER NOT NULL);
@@ -20,6 +21,11 @@ export function workspace({db,auth,origin,health}){
     CREATE TABLE IF NOT EXISTS teams(id INTEGER PRIMARY KEY,owner INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,name TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS members(team INTEGER REFERENCES teams ON DELETE CASCADE,uid INTEGER REFERENCES users ON DELETE CASCADE,role TEXT NOT NULL,PRIMARY KEY(team,uid));
     CREATE TABLE IF NOT EXISTS invites(team INTEGER REFERENCES teams ON DELETE CASCADE,email TEXT NOT NULL,role TEXT NOT NULL,expires INTEGER NOT NULL,PRIMARY KEY(team,email));
+    CREATE TABLE IF NOT EXISTS invite_delivery(
+      team INTEGER NOT NULL,email TEXT NOT NULL,attempt TEXT NOT NULL,started INTEGER NOT NULL,
+      state TEXT NOT NULL CHECK(state IN ('sending','submitted','failed')),
+      PRIMARY KEY(team,email),FOREIGN KEY(team,email) REFERENCES invites(team,email) ON DELETE CASCADE
+    );
     CREATE TABLE IF NOT EXISTS projects(id INTEGER PRIMARY KEY,team INTEGER REFERENCES teams ON DELETE CASCADE,url TEXT NOT NULL,notes TEXT NOT NULL,UNIQUE(team,url));
     CREATE TABLE IF NOT EXISTS tickets(id INTEGER PRIMARY KEY,uid INTEGER REFERENCES users ON DELETE CASCADE,title TEXT NOT NULL,closed INTEGER DEFAULT 0,created INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY,ticket INTEGER REFERENCES tickets ON DELETE CASCADE,staff INTEGER NOT NULL,body TEXT NOT NULL);
@@ -32,6 +38,26 @@ export function workspace({db,auth,origin,health}){
     db.exec('BEGIN IMMEDIATE');
     try{const result=fn();db.exec('COMMIT');return result;}
     catch(error){db.exec('ROLLBACK');throw error;}
+  }
+  const lease=60000;
+  function delivery(team,email){
+    // A late response must never overwrite a new attempt or a replacement invitation.
+    const attempt=randomUUID();
+    run(`INSERT INTO invite_delivery(team,email,attempt,started,state) VALUES(?,?,?,?,'sending')
+      ON CONFLICT(team,email) DO UPDATE SET attempt=excluded.attempt,started=excluded.started,state='sending'`,
+      team.id,email,attempt,Date.now());
+    return async ()=>{
+      let state='submitted';
+      try{
+        await auth.notify(email,'VibePort workspace invitation','Sign in or create an account with this email, then accept the invitation to '+team.name+' in your workspace.\n'+origin.origin+'/workspace');
+      }catch{state='failed';}
+      try{
+        run('UPDATE invite_delivery SET state=? WHERE team=? AND email=? AND attempt=?',state,team.id,email,attempt);
+      }catch{
+        // The invitation already exists. Its lease makes an uncertain attempt recoverable.
+        console.error(JSON.stringify({event:'invite_status_unavailable',at:new Date().toISOString()}));
+      }
+    };
   }
   const access=projectAccess(db);
   const report=reports(db);
@@ -85,7 +111,11 @@ export function workspace({db,auth,origin,health}){
         return redirect(owner&&t.uid!==uid?'/manage':'/workspace');
       }
       if(path==='/team'){
-        const team=run('INSERT INTO teams(owner,name) VALUES(?,?)',uid,str('name',70)).lastInsertRowid;
+        const team=write(()=>{
+          const created=run('INSERT INTO teams(owner,name) VALUES(?,?)',uid,str('name',70)).lastInsertRowid;
+          run('INSERT INTO activity(team,actor,event,at) VALUES(?,?,?,?)',created,uid,'Created workspace',Date.now());
+          return created;
+        });
         return redirect('/workspace?team='+team);
       }
       if(path==='/accept'){
@@ -132,12 +162,26 @@ export function workspace({db,auth,origin,health}){
             check(manage&&roles.includes(role)&&(own||role!=='manager'),403);
             const email=address(data.get('email'));
             check(!get('SELECT 1 FROM users WHERE email=? AND (id=? OR id IN (SELECT uid FROM members WHERE team=?))',email,team.owner,teamId),409);
-            auth.limit('invite:'+uid,15);
             run('DELETE FROM invites WHERE team=? AND email=? AND expires<=?',teamId,email,Date.now());
-            run('INSERT INTO invites(team,email,role,expires) VALUES(?,?,?,?) ON CONFLICT(team,email) DO NOTHING',teamId,email,role,Date.now()+604800000);
-            const invitation=get('SELECT * FROM invites WHERE team=? AND email=?',teamId,email);
-            check(invitation.role===role&&invitation.expires>Date.now(),409);
-            notify=()=>auth.notify(email,'VibePort workspace invitation','Sign in or create an account with this email, then accept the invitation to '+team.name+' in your workspace.\n'+origin.origin+'/workspace');
+            const saved=run('INSERT INTO invites(team,email,role,expires) VALUES(?,?,?,?) ON CONFLICT(team,email) DO NOTHING',teamId,email,role,Date.now()+604800000);
+            if(!saved.changes){
+              check(get('SELECT role FROM invites WHERE team=? AND email=?',teamId,email).role===role,409);
+              return;
+            }
+            auth.limit('invite:'+uid,15);
+            notify=delivery(team,email);
+            break;
+          }
+          case '/retry-invite':{
+            check(manage,403);
+            const email=address(data.get('email'));
+            const current=get(`SELECT i.role,d.state,d.started FROM invites i LEFT JOIN invite_delivery d USING(team,email)
+              WHERE i.team=? AND i.email=? AND i.expires>?`,teamId,email,Date.now());
+            check(current,409);
+            check(own||current.role!=='manager',403);
+            check(!current.state||current.state==='failed'||(current.state==='sending'&&current.started<=Date.now()-lease),409);
+            auth.limit('invite:'+uid,15);
+            notify=delivery(team,email);
             break;
           }
           case '/withdraw':
@@ -181,7 +225,16 @@ export function workspace({db,auth,origin,health}){
       health.panel(p.id,own)+(manage?access.controls(p):'')+review.controls(p.id,manage)+(manage?form('/archive',tag+item('project',p.id),'Remove project','danger'):'')+'</details>').join('');
     const members=all('SELECT m.*,u.email FROM members m JOIN users u ON m.uid=u.id WHERE m.team=?',teamId);
     const people=members.map(m=>'<details><summary>'+esc(m.email)+' · '+m.role+'</summary>'+(own?form('/role',tag+item('uid',m.uid)+selector(m.role),'Change role')+form('/remove',tag+item('uid',m.uid),'Remove','danger'):'')+'</details>').join('');
-    const pending=manage?all('SELECT email,role FROM invites WHERE team=?',teamId).map(i=>row(esc(i.email)+' · Invited',form('/withdraw',tag+item('email',i.email),'Withdraw','secondary'))).join(''):'';
+    const pending=manage?all(`SELECT i.email,i.role,d.started,d.state FROM invites i LEFT JOIN invite_delivery d USING(team,email)
+      WHERE i.team=? AND i.expires>?`,teamId,Date.now()).map(i=>{
+      const sending=i.state==='sending'&&i.started>Date.now()-lease;
+      const status=sending?'Sending email':i.state==='submitted'?'Email submitted':
+        i.state==='failed'?'Email submission failed. The invitation is active.':'Email status unknown. Retrying may send another copy.';
+      const fields=tag+item('email',i.email);
+      const retry=!sending&&i.state!=='submitted'&&(own||i.role!=='manager');
+      return row(esc(i.email)+' · Invited · '+status,(retry?form('/retry-invite',fields,'Retry email'):'')+
+        form('/withdraw',fields,'Withdraw','secondary'));
+    }).join(''):'';
     const history=all('SELECT a.*,u.email FROM activity a LEFT JOIN users u ON u.id=a.actor WHERE a.team=? ORDER BY a.id DESC LIMIT 20',teamId);
     return page('Workspace','<span class="eyebrow">'+esc(user.email)+' · '+team.access+'</span><h1>'+esc(team.name)+'</h1>'+invites+review.inbox(uid)+access.shared(uid)+
       '<div class="actions">'+teams.map(t=>'<a href="/workspace?team='+t.id+'">'+esc(t.name)+'</a>').join('')+'<a class="btn" href="/download">Download ZIP</a><a href="/billing">Licenses &amp; billing</a></div><div class="grid">'+

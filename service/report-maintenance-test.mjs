@@ -4,6 +4,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import assert from 'node:assert/strict';
 import {once} from 'node:events';
+import {invoices} from './site/invoice-query.mjs';
 import {licensing} from './server.mjs';
 import {prepareReports} from './prepare-reports.mjs';
 
@@ -49,6 +50,24 @@ try{
   db.exec('ALTER TABLE daily_usage RENAME TO offline_fixture');
   const logs=[];
   console.error=entry=>logs.push(JSON.parse(entry));
+  // Block two native scans without storing a large data set. A third request must be bounded.
+  db.exec(`ALTER TABLE payments RENAME TO saved_payments;
+    CREATE VIEW payments AS WITH RECURSIVE slow(n) AS (
+      SELECT 1 UNION ALL SELECT n+1 FROM slow WHERE n<100000000
+    ) SELECT 'usd' AS currency,1 AS amount FROM slow`);
+  const started=Date.now();
+  const held=[invoices(db,'all'),invoices(db,'all')];
+  await assert.rejects(invoices(db,'all'),{statusCode:429});
+  for(const result of await Promise.allSettled(held)){
+    assert.equal(result.status,'rejected');
+    assert.match(result.reason.message,/deadline/);
+  }
+  assert.ok(Date.now()-started<10000);
+  assert.equal(logs.length,2);
+  db.exec('DROP VIEW payments; ALTER TABLE saved_payments RENAME TO payments');
+  assert.equal((await invoices(db,'all'))[0].n,10020);
+  logs.length=0;
+  console.log('PASS native query cancellation, bounded concurrency and slot recovery');
   const failure=await report();
   assert.equal(failure.status,503);
   assert.doesNotMatch(await failure.text(),/daily_usage|owner@example.org/);
