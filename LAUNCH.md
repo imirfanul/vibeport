@@ -29,7 +29,8 @@ The first sales channel is VibePort's own website. WordPress still installs one 
 - [x] Exercise disposable orders, coupon and duplicate rejection, calculated shipping and tax, bank transfer, simulated failed payment and retry, completion and cleanup. See [order checks](DEVELOPMENT.md#account-and-order-checks).
 - [x] Test WordPress subscriber registration, password setup, login, password reset and replacement login with a local test inbox in Chromium.
 - [ ] Test a gateway sandbox, asynchronous payment failures, refunds and actual fulfillment integrations without contacting customers.
-- [ ] Test Gravity Forms, Fluent Forms, conditional form rules, external test inbox delivery and comprehensive broken-link coverage.
+- [x] Audit linked internal HTML pages on an opted-in copy. Exercise nested 404s, missing anchors, duplicate titles and descriptions, headings, image alt attributes, redirection, bounds and private output.
+- [ ] Test Gravity Forms, Fluent Forms, conditional form rules, external test inbox delivery and unlinked, dynamic, multilingual and external link coverage.
 - [ ] Extend PHP analysis to wrappers, aliases, dynamic calls, namespaced classes, object callbacks, closures, deeper dependency graphs and history-based selection. Cover JavaScript and builder database references, affected page discovery and a navigable graph. Measure false positives on representative sites.
 - [ ] Add request and plugin profiling, memory, slow queries, AJAX, authorized REST, cron failures, broader metadata, PHP warnings and conflict analysis. Verify redaction, overhead and bounded retention.
 - [ ] Verify remote staging provisioning, isolated CI, staging sync, selective database migration, pre-release backups, deployment, health checks, automatic and manual rollback, notifications and interrupted-job recovery. Practice failure and restore on an isolated host.

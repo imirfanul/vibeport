@@ -150,3 +150,19 @@ Use a new output path each time. The runner refuses to overwrite existing files.
 For WooCommerce blocks, variable products, WPForms and navigation use the [0.11.0 fixture](../DEVELOPMENT.md#0110-acceptance-runs) and [browser command table](../vibeport/guide/SENTINEL.md#automated-checks-in-test-studio).
 
 Run `node workspace-consistency-test.mjs` for failed activity writes, guest-only accounts and membership changes. Run `node report-maintenance-test.mjs` for migration and large report checks. Both use disposable databases.
+
+## Audit internal links and SEO on a disposable site
+
+Use the same dedicated loopback environment and mail suppression as the browser journeys. The copy must have no external integrations or private customer data. Supply the URL of a public HTML page on the fixture. Use a fresh private JSON path outside the web root. For example, from this directory run the following commands.
+
+    node link-audit-test.mjs
+    node link-audit.mjs http://127.0.0.1:18781/ /private/links.json 250
+
+The final argument limits destinations to 1–1,000 and defaults to 250. The tool reads HTML without running page scripts. It follows eligible same-origin links through the copy, visits each path once and records referring paths for failed requests, redirects, skipped fixture markers and missing fragment targets. It compares normalized page titles and descriptions, counts H1 elements and flags images without an alt attribute. An empty alt attribute is valid for decorative images. The tool omits page text and query strings. Paths and anchor identifiers can still be sensitive.
+
+- Exit 0 means no findings within the checked paths.
+- Exit 1 means the runner could not finish or write the file.
+- Exit 2 means the report contains findings. Review redirects and heading counts before changing the site.
+- Exit 3 means a limit prevented full traversal. Review the JSON and run again from additional start pages.
+
+The report covers reachable HTML links with clean ASCII paths. It skips other origins, credentials, query strings, WordPress system paths and selected account actions. It does not follow redirects or inspect scripts, externally hosted pages, unlinked content, file downloads or images themselves. A response is limited to 2 MiB and ten seconds. The scan is also bounded to 1,000 references and 4,000 anchor IDs per page, 25,000 links and 50,000 stored anchors overall. This private report is independent of the Test Studio navigation assertion.

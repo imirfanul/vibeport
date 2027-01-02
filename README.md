@@ -21,6 +21,8 @@ Use [Site health](vibeport/guide/START-HERE.md#pair-a-site-for-health-reporting)
 
 The [website and account service](service/README.md) runs separately from the single WordPress plugin. It includes the public site, verified accounts, project notes, client release reviews, role-based teams, invitations, private support, subscription management and a checksum-verified ZIP download. Billing is disabled by default. See the [launch checklist](LAUNCH.md) for remaining verification and product scope.
 
+Run the [internal link and SEO audit](service/README.md#audit-internal-links-and-seo-on-a-disposable-site) on a disposable copy for a private report of broken links, missing anchors and metadata problems.
+
 ## Choose where to start
 
 | I want to… | Start here | What I need |
