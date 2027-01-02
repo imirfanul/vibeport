@@ -1,3 +1,4 @@
+import {fork} from 'node:child_process';
 import {DatabaseSync} from 'node:sqlite';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -55,6 +56,18 @@ try{
     CREATE VIEW payments AS WITH RECURSIVE slow(n) AS (
       SELECT 1 UNION ALL SELECT n+1 FROM slow WHERE n<100000000
     ) SELECT 'usd' AS currency,1 AS amount FROM slow`);
+  const memory=new DatabaseSync(':memory:');
+  try{await assert.rejects(invoices(memory,'all'),/file-backed/);}finally{memory.close();}
+  const scan=fork(new URL('./site/invoice-query.mjs',import.meta.url),[],{
+    execArgv:[],stdio:['ignore','ignore','ignore','ipc'],env:{}
+  });
+  const stopped=once(scan,'exit',{signal:AbortSignal.timeout(4000)});
+  scan.send({path:env.LICENSE_DATABASE,args:['all']});
+  await new Promise(resolve=>setTimeout(resolve,350));
+  scan.disconnect();
+  const [code,signal]=await stopped;
+  assert.ok(signal==='SIGKILL'||code===1);
+  console.log('PASS lost parent cancellation and file-backed database requirement');
   const started=Date.now();
   const held=[invoices(db,'all'),invoices(db,'all')];
   await assert.rejects(invoices(db,'all'),{statusCode:429});

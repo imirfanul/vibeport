@@ -10,8 +10,13 @@ import {hash} from './site/accounts.mjs';
 const dir=mkdtempSync(join(tmpdir(),'project-check-'));
 const origin='http://127.0.0.1:8761',file=join(dir,'test.sqlite');
 const mail=[];
-let failMail=false;
-const app=licensing({PUBLIC_URL:origin,LICENSE_DATABASE:file},undefined,async msg=>{
+let failMail=false,start;
+const app=licensing({PUBLIC_URL:origin,LICENSE_DATABASE:file},undefined,async (msg,signal)=>{
+  if(msg.to==='cancel@example.org'){
+    start();
+    await once(signal,'abort',{signal:AbortSignal.timeout(3000)});
+    signal.throwIfAborted();
+  }
   if(failMail)throw new Error('Unavailable');
   mail.push(msg);
 });
@@ -90,7 +95,17 @@ try{
     assert.match(response.headers.get('location'),/workspace[?]team=[0-9]+/);
   }
   assert.equal(count('teams'),3);
-  assert.equal(db.prepare("SELECT count(*) AS n FROM activity a JOIN teams t ON t.id=a.team WHERE a.event='Created workspace' AND a.actor=t.owner").get().n,2);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM activity a JOIN teams t ON t.id=a.team WHERE a.event='Created workspace' AND a.actor=t.owner").get().n,3);
+  const pending={team:1,email:'cancel@example.org',role:'viewer'};
+  const started=new Promise(resolve=>{start=resolve;});
+  const sending=post('/invite',pending,owner);
+  await started;
+  assert.equal((await post('/withdraw',pending,owner)).status,303);
+  assert.equal((await sending).status,303);
+  assert.equal(count('invites'),0);
+  assert.equal(count('invite_delivery'),0);
+  assert.equal(mail.some(m=>m.to===pending.email),false);
+  console.log('PASS cancellation of pending invitation mail on withdrawal');
   console.log('PASS guest and owner workspace creation without a team field and atomic activity');
   console.log('PASS rollback of grants, branding, edits and invitation transitions, guest-only access and removed manager');
 }finally{

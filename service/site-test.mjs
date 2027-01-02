@@ -1,3 +1,6 @@
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {once} from 'node:events';
@@ -7,7 +10,8 @@ import {hash} from './site/accounts.mjs';
 import {licensing} from './server.mjs';
 
 const sent=[];
-const env={PUBLIC_URL:'http://127.0.0.1:8788',LICENSE_DATABASE:':memory:',OWNER_EMAIL:'owner@example.org'};
+const dir=mkdtempSync(join(tmpdir(),'vibeport-test-'));
+const env={PUBLIC_URL:'http://127.0.0.1:8788',LICENSE_DATABASE:join(dir,'test.sqlite'),OWNER_EMAIL:'owner@example.org'};
 const app=createServer();
 app.listen(0,'127.0.0.1');await once(app,'listening');
 const root='http://127.0.0.1:'+app.address().port;
@@ -251,4 +255,4 @@ try{
   console.log('PASS mobile signup, client discussion, approval and desktop revocation through real forms');
   assert.deepEqual(errors,[]);
   console.log('PASS 19 routes at 390 and 1280 px, interactive report example and browser errors');
-}finally{await browser?.close();app.close();}
+}finally{await browser?.close();await new Promise(resolve=>app.close(resolve));rmSync(dir,{recursive:true,force:true});}
