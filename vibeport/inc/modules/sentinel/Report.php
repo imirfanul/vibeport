@@ -9,6 +9,10 @@ final class Report {
         'woo_stock'=>'Stock status','woo_price'=>'Product price','http_status'=>'Page response',
         'http_contains'=>'Expected public text','http_absent'=>'Removed public text',
         'visual_compare'=>'Visual comparison','journey_cart'=>'Cart and checkout page',
+        'journey_blocks'=>'WooCommerce Cart and Checkout blocks',
+        'journey_variable'=>'WooCommerce variable product',
+        'journey_wpforms'=>'WPForms submission',
+        'journey_navigation'=>'Navigation and search',
         'journey_form'=>'Contact form validation and submission'
     ];
     public static function export() {

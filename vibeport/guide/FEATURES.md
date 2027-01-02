@@ -1,5 +1,12 @@
 # VibePort coverage and gaps
 
+## 0.11.0 development preview
+
+- Test WooCommerce block checkout for simple and variable products on a disposable site.
+- Check WPForms inline confirmation, local navigation destinations, page search and uncaught browser exceptions.
+- Schedule saved tests through WP-Cron. External browser evidence still expires and needs a fresh capture.
+- The optional VibePort website provides accounts, workspaces and invitations. Site projects hold notes and do not grant access to WordPress.
+
 ## 0.10.0 development preview
 
 - Compare installed plugin files to a release ZIP with WP-CLI.

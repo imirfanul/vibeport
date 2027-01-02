@@ -1,6 +1,6 @@
 # Sentinel — VibePort change intelligence
 
-**One plugin.** Sentinel is included in the VibePort 0.10.0 development preview as a local admin workspace tab. It is not a standalone installable plugin. Use a disposable/staging site with a restorable backup. The existing VibePort connections, Studio, reviews, proposals and licensing are independent of Sentinel.
+**One plugin.** Sentinel is included in the VibePort 0.11.0 development preview as a local admin workspace tab. It is not a standalone installable plugin. Use a disposable/staging site with a restorable backup. The existing VibePort connections, Studio, reviews, proposals and licensing are independent of Sentinel.
 
 ## Start here
 
@@ -209,7 +209,7 @@ The request, scan, test evidence and any imported visual measurements each expir
 
 The report includes a random request code, scan and run IDs, test and visual counts, ZIP digest, timestamps, coverage flag, optional Git head and Git warning count. It is signed, not encrypted. Keep it private. The signing identity uses a random non-autoloaded option with the staging URL and WordPress auth salt. Production stores the public key, current review and up to 20 local activity entries with admin IDs, timestamps, action names, ZIP digests, team policy, key prefixes and run IDs where available. Expired records remain historical. Uninstall removes the module options. No key material or review actions are exposed through the assistant tools.
 
-## Browser journeys in 0.10.0
+## Browser journeys in 0.11.0
 
 Use only a disposable loopback clone configured as local or development. Disable external integrations, webhooks and background jobs. Set `define('VIBEPORT_DISPOSABLE_JOURNEYS', true);` in the fixture's wp-config.php. This intentionally suppresses WordPress mail site-wide and skips Contact Form 7 mail. Third-party hooks can still run. Use synthetic data and discard the fixture afterwards. Never enable the switch on a shared or live installation.
 
@@ -217,7 +217,7 @@ Use only a disposable loopback clone configured as local or development. Disable
 2. Run `node journey.mjs cart http://127.0.0.1:8080/qa-cart/ cart.json` or `node journey.mjs form http://127.0.0.1:8080/qa-form/ form.json` from the service directory. Adjust the port and path. Keep each output private and use a fresh output path for each attempt.
 3. Import the matching file using **Import journey.json** or run `wp vibeport sentinel browser import --test=UUID --file=/private/cart.json`. Run the suite again. Failed steps block the release gate. Imported results expire after an hour. Capture again after changes. These local results are tied to the fixture URL. They are separate from validation of a remote staging site.
 
-The cart check adds a simple product, opens the classic cart and checks the checkout form, line item and place-order control. It stops before placing an order. Block checkout, payment, shipping and tax correctness are outside this check. The form check expects a single default Contact Form 7 form, required-field rejection and an acknowledged synthetic submission. It does not establish delivery. Browser results are trusted operator inputs and carry no independent signature.
+The cart check adds a simple product, opens the classic cart and checks the checkout form, line item and place-order control. It stops before placing an order. Use the separate block tests below for Cart and Checkout blocks. No payment, shipping or tax correctness is inferred. The form check expects a single default or mapped Contact Form 7 form, required-field rejection and an acknowledged synthetic submission. It does not establish delivery. Browser results are trusted operator inputs and carry no independent signature.
 
 ## Independent release reviewer
 
@@ -225,8 +225,23 @@ On a single-site installation an administrator can assign **VibePort Release Rev
 
 ## Verify installed plugin files
 
-Run `wp vibeport sentinel integrity check --plugin=vibeport --file=/private/VibePort-0.10.0.zip` on the installation to compare a plugin folder with the corresponding ZIP. Add `--approved` to require a current approval for the exact digest on the receiving site. A comparison without that flag checks only file parity. No ZIP is extracted and no files are repaired. A match returns zero. Differences produce a nonzero exit code and a local list of added, missing and changed files. Keep that output private. PHP zip is required. Use one matching folder, up to 5,000 entries, 64 MiB compressed and 256 MiB expanded. Symlinks are unsupported. Pause updates during verification. Two directory passes check for changes, but they cannot provide an atomic filesystem snapshot. If interrupted, retry with a stable folder. The same 256 MiB limit applies to installed files with matching paths.
+Run `wp vibeport sentinel integrity check --plugin=vibeport --file=/private/VibePort-0.11.0.zip` on the installation to compare a plugin folder with the corresponding ZIP. Add `--approved` to require a current approval for the exact digest on the receiving site. A comparison without that flag checks only file parity. No ZIP is extracted and no files are repaired. A match returns zero. Differences produce a nonzero exit code and a local list of added, missing and changed files. Keep that output private. PHP zip is required. Use one matching folder, up to 5,000 entries, 64 MiB compressed and 256 MiB expanded. Symlinks are unsupported. Pause updates during verification. Two directory passes check for changes, but they cannot provide an atomic filesystem snapshot. If interrupted, retry with a stable folder. The same 256 MiB limit applies to installed files with matching paths.
 
 ## Client QA report
 
 In Release Gate on a non-production installation choose **Download QA report** after a completed suite. Open the standalone HTML locally to print or save as PDF. It presents the latest run time, outcomes by check type and the current release blockers. Names, URLs, source paths, product IDs and expected values are excluded. Review before sharing. The report is a point-in-time summary and has no deployment authority.
+
+## Automated checks in Test Studio
+
+On a local, development or staging site with a saved suite, choose **Automatic checks** and select hourly, twice daily, daily or off. The first event is due after one minute. WP-Cron needs traffic or a system scheduler. Long suites resume through additional events. A busy manual run is skipped. Pausing the plugin or switching to production prevents execution. Disabling the schedule cancels its own unfinished job. Deactivation clears the schedule. Scheduled runs evaluate existing evidence. They neither start a browser nor renew expired measurements. Inspect **Release Gate** separately for source freshness and blockers.
+
+Use a separate new output filename for every browser attempt. The browser commands below run from the optional service directory against opted-in loopback fixtures with site-root WordPress and working post-name permalinks.
+
+| Test Studio assertion | Example command | Checks |
+| --- | --- | --- |
+| WooCommerce Cart and Checkout blocks | `node journey.mjs blocks http://127.0.0.1:18779/qa-blocks/ blocks.json` | Simple product form, matching block cart line, contact email, matching checkout summary and place-order control |
+| WooCommerce variable product | `node journey.mjs variable http://127.0.0.1:18779/qa-variable/ variable.json` | First available attribute options, resolved variation ID, quantity one in Store API and block checkout |
+| WPForms submission | `node journey.mjs wpforms http://127.0.0.1:18779/qa-wpforms/ wpforms.json` | One form, empty required field rejection, visible text and email fields, and inline confirmation |
+| Navigation and search | `node journey.mjs navigation http://127.0.0.1:18779/qa-navigation/ navigation.json` | Up to 30 unique same-origin, simple query-free paths from main navigation, or page navigation if no main menu. Redirects fail. The main heading must find this page in WordPress search. |
+
+These four checks fail on uncaught JavaScript exceptions observed during the run. Browser checks cover the exercised pages only. The two block tests expect the standard product form, store pages visible to guests and a working Store API. They stop before placing an order. Configure your isolated fixture so external integrations cannot send messages or place real orders. Inspect the actual results and rerun the suite after each import.

@@ -46,7 +46,7 @@ function wpforms_driver($name,$phase,$a){
         $next=['settings'=>['form_title'=>$title,'submit_text'=>'Send'],'fields'=>[],'field_id'=>(string)count($fields)];
         foreach($fields as $i=>$f)$next['fields'][$i]=['id'=>(string)$i]+wpforms_field($f);
         if($phase==='plan')return work_plan('Create WPForms form',null,wpforms_projection($next),false);
-        $id=checked($handler->add($title,['post_content'=>wpforms_encode($next)]));
+        $id=checked($handler->add($title,['post_content'=>wpforms_encode($next)],['builder'=>false]));
         ensure($id,'Form creation failed.');
     }else{
         $id=num($a);ensure(wpforms_current_user_can('edit_form_single',$id),'Form editing is disabled.');

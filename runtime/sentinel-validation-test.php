@@ -220,4 +220,34 @@ verify7($gate['status']==='blocked' && in_array('Test definitions changed after 
 $html=ok7(VibePort\Sentinel\Report::export())['html'];
 verify7(str_contains($html,'Release blocked')&&!str_contains($html,'Evidence passed'),'Export cannot reuse a pass after a new failed measurement');
 verify7(run9()===['pass','fail']&&Regression::gate()['status']==='blocked','Rerun evaluates the replacement evidence');
+foreach (['blocks','variable','wpforms','navigation'] as $slug) {
+    $type='journey_'.$slug;
+    $saved=ok7(Regression::create(['name'=>'New check','type'=>$type,'path'=>'/fixture/']));
+    $id=end($saved['tests'])['id'];
+    $input=['schema'=>'vibeport-journey-1','type'=>$type,'captured'=>time()-25,'page'=>home_url('/fixture/'),
+        'steps'=>array_fill_keys(VibePort\Sentinel\Journey::STEPS[$type],true)];
+    verify7(is_wp_error(Regression::importVisual($id,['steps'=>['javascript'=>true]]+$input)),'Reject incomplete '.$type);
+    ok7(Regression::importVisual($id,$input));
+    verify7(run9()[2]==='pass','Evaluate '.$type);
+    $input['steps']['javascript']=false; $input['captured']++;
+    ok7(Regression::importVisual($id,$input));
+    verify7(run9()[2]==='fail','Script failure blocks '.$type);
+    ok7(Regression::remove($id));
+}
+use VibePort\Sentinel\Schedule;
+verify7(rest7('regression/schedule',['interval'=>'hourly'],false)->get_status()>=400,'Scheduling requires a nonce');
+verify7(is_wp_error(Schedule::configure('minute')),'Disallow nonstandard schedule');
+verify7(rest7('regression/schedule',['interval'=>'hourly'])->get_status()===200 && Schedule::status()['next']>time(),'Enable scheduled suite');
+do_action(Schedule::HOOK);
+verify7(Schedule::status()['outcome']==='failed','Scheduled suite detects failing result');
+$active=ok7(Regression::start());
+do_action(Schedule::HOOK);
+verify7(Schedule::status()['outcome']==='skipped' && Regression::status()['job']['id']===$active['id'],'Do not take over manual run');
+ok7(Regression::cancel($active['id']));
+$e['captured']++;$e['steps']['accepted']=true;
+ok7(Regression::importVisual($form,$e));
+do_action(Schedule::HOOK);
+verify7(Schedule::status()['outcome']==='passed','Scheduled suite detects recovery');
+ok7(Schedule::configure('off'));
+verify7(!wp_next_scheduled(Schedule::HOOK)&&!wp_next_scheduled(Schedule::CONTINUE),'Disable recurring and continuation jobs');
 echo "STAGING VALIDATION PASSED\n";

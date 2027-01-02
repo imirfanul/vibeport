@@ -6,7 +6,7 @@ defined('ABSPATH') || exit;
 final class Regression {
     const TESTS='vbp1_sentinel_test_definitions',JOB='vbp1_sentinel_test_job',HISTORY='vbp1_sentinel_test_history';
     const MAX_TESTS=30,MAX_HISTORY=10,MAX_BODY=65536,RUN_TTL=900;
-    private const TYPES=['http_status','http_contains','http_absent','option_equals','post_meta_equals','post_status','woo_price','woo_stock','visual_compare','journey_cart','journey_form'];
+    private const TYPES=['http_status','http_contains','http_absent','option_equals','post_meta_equals','post_status','woo_price','woo_stock','visual_compare'];
     private static function error(string $msg,int $status=400): \WP_Error {return new \WP_Error('vps_regression',$msg,['status'=>$status]);}
     private static function executable() {
         if (!Telemetry::environment())return self::error('Regression execution is restricted to local, development and staging sites.',403);
@@ -20,7 +20,7 @@ final class Regression {
     private static function publicJob(array $j): array {unset($j['tests']);return $j;}
     public static function status(): array {
         $tests=(array)get_option(self::TESTS,[]);$job=(array)get_option(self::JOB,[]);$hist=(array)get_option(self::HISTORY,[]);
-        return ['available'=>Telemetry::environment(),'paused'=>(bool)\VibePort\config()['paused'],'tests'=>array_values(array_map([self::class,'publicTest'],$tests)),'job'=>$job?self::publicJob($job):null,'history'=>array_map([self::class,'publicJob'],$hist),'limit'=>self::MAX_TESTS];
+        return ['schedule'=>Schedule::status(),'available'=>Telemetry::environment(),'paused'=>(bool)\VibePort\config()['paused'],'tests'=>array_values(array_map([self::class,'publicTest'],$tests)),'job'=>$job?self::publicJob($job):null,'history'=>array_map([self::class,'publicJob'],$hist),'limit'=>self::MAX_TESTS];
     }
     private static function path($p): bool {
         // Relative public path only. No redirects, ports, userinfo, query, fragments, encoding, or traversal.
@@ -35,7 +35,7 @@ final class Regression {
     }
     private static function testFrom(array $a): array {
         $name=$a['name']??null;$type=$a['type']??null;
-        if(!is_string($name)||trim($name)===''||strlen($name)>100||!is_string($type)||!in_array($type,self::TYPES,true))throw new \InvalidArgumentException('Provide a test name and a supported assertion.');
+        if(!is_string($name)||trim($name)===''||strlen($name)>100||!is_string($type)||(!in_array($type,self::TYPES,true)&&!isset(Journey::STEPS[$type])))throw new \InvalidArgumentException('Provide a test name and a supported assertion.');
         $clean=sanitize_text_field($name);if(trim($clean)==='')throw new \InvalidArgumentException('Provide a visible test name.');
         $t=['id'=>wp_generate_uuid4(),'name'=>$clean,'type'=>$type];
         if ($type==='woo_price' || $type==='woo_stock') {

@@ -1,11 +1,24 @@
-# Optional VibePort services
+# VibePort website and optional services
 
-Both programs run on a separate machine using Node.js 24. Keep this directory outside WordPress and your public web root. They use different commands and share a dependency lockfile. Start in this directory.
+The website and browser runner use Node.js 24 outside WordPress. Keep the repository and persistent data outside your public web root. Start in the service directory. The website reads the matching plugin archive and SHA256SUMS in the sibling dist directory, and stops on a checksum mismatch.
+
+## Run a private preview
 
     npm ci --ignore-scripts
-    npm test
+    umask 077
+    export PUBLIC_URL=http://127.0.0.1:8787
+    export LICENSE_DATABASE="$HOME/vibeport-preview.sqlite"
+    export PREVIEW_MAIL_DIR="$(mktemp -d)"
+    export OWNER_EMAIL=owner@example.invalid
+    node server.mjs
 
-The test replaces Stripe API calls with in-memory fixtures and checks signatures using the Stripe SDK. No Stripe credentials or payments are required for it.
+Open the loopback address. Create a test account and open its verification link from the new JSON message in the private mail directory. These files contain single-use secrets. Delete the preview database and private messages when the exercise is over. Using the configured owner email grants access to the management screen after verification. Do not point a public website at this local setup.
+
+The independent ZIP is public. The site provides account registration, password recovery, team invitations, roles, project notes, private support and account management. Owners control membership. Managers invite viewers and editors and manage projects. Editors write notes and viewers read them. Adding a project does not send any requests to its URL. Sign out on shared devices. Password recovery revokes existing sessions.
+
+For hosted testing set PUBLIC_URL to a dedicated HTTPS origin, point LICENSE_DATABASE to a private persistent file, omit PREVIEW_MAIL_DIR and supply MAIL_ENDPOINT and MAIL_TOKEN. The trusted HTTPS mail adapter must accept a bearer-authenticated JSON POST with `to`, `subject` and `text`, returning a successful HTTP status only after accepting the message. Exclude query strings, verification URLs and cookies from logs. Use a reverse proxy that enforces TLS, request limits and per-client rate limits. The app binds to loopback. Database backups must include outstanding SQLite WAL changes.
+
+Use a browser binary with Playwright. Run `node tests.mjs` for simulated payments and `node site-test.mjs` for account, permission, support, download and mobile/desktop browser checks. Run `node journey-test.mjs` for the Contact Form 7 mapping checks. VP_CHROMIUM optionally selects a Chromium executable. No payments or external emails are sent by these tests. The public policy pages are preview copy requiring review before trading. See [launch criteria](../LAUNCH.md).
 
 ## Compare page versions
 
@@ -31,14 +44,14 @@ Independent mode is active unless the operator explicitly enables licensing in W
 
 A controlling site currently accepts 20 configured destinations and eight per batch. Those limits are independent of the Agency subscription capacity. Existing WordPress and per-connection permissions still apply. No prices or billing intervals are hard-coded.
 
-1. Use a Stripe test account. Create three separate recurring Price objects in your chosen currency and enable the billing portal. Configure the service origin on an HTTPS host with no subpath. For development, loopback is accepted by the Node service. The WordPress client requires an HTTPS service.
+1. Billing is disabled by default. Set BILLING_ENABLED=true only for an authorized test integration. Use a Stripe test account. Create three separate recurring Price objects in your chosen currency and enable the billing portal. Configure the service origin on an HTTPS host with no subpath. For development, loopback is accepted by the Node service. The WordPress client requires an HTTPS service.
 2. Store PUBLIC_URL, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, PRICE_SOLO, PRICE_STUDIO, PRICE_AGENCY and LICENSE_DATABASE in the service environment. Use three different price IDs. Choose a private persistent absolute path for the SQLite database with a writable parent directory. Keep file permissions restrictive.
 3. Start the server using the command below. It binds to 127.0.0.1 on PORT, which defaults to 8787. Put your own HTTPS reverse proxy in front of it. Preserve the public Origin header and the raw webhook body. Rate-limit requests at the proxy, avoid logging sensitive headers and query strings, and secure database backups.
 
     node server.mjs
 
-4. Configure the test webhook endpoint at POST /webhook for customer.subscription.deleted. Deletion removes the license and site assignments. Verification separately fetches subscription status from Stripe. Active and trialing subscriptions with a matching price are eligible.
-5. Visit the service home page, choose a plan and finish test checkout in the same browser. A two-hour cookie ties the claim to that browser. Save the one-time license in a secure password manager. The service retains a digest of the license. Treat the original key as access to the billing portal.
+4. Configure the test webhook endpoint at POST /webhook for checkout.session.completed, invoice.paid, invoice.payment_failed and customer.subscription.deleted. Deletion removes the license and site assignments. Verification separately fetches subscription status from Stripe. Active and trialing subscriptions with a matching price are eligible.
+5. Create a verified account, sign in, visit /pricing, choose a plan and finish test checkout in the same browser. A two-hour cookie ties the claim to that browser. Save the one-time license in a secure password manager. The service retains a digest of the license. Treat the original key as access to the billing portal.
 6. In the test WordPress site's wp-config.php, before WordPress loads, enable licensing only after you have the service and test key available.
 
     define('VIBEPORT_LICENSE_URL', 'https://billing.example');
@@ -47,7 +60,7 @@ A controlling site currently accepts 20 configured destinations and eight per ba
 
 7. Open VibePort Settings and verify the subscription. Verification sends the key and a digest of the home URL to the operator. Successful responses are cached for 15 minutes. A missing or unavailable subscription restricts tools in licensing mode. Release the site from its subscription before moving it to a new domain. Keep independent backups.
 
-There is no automatic account recovery, email fulfillment or refund administration here. Validate live checkout separately, including merchant availability, tax settings, renewal failures, plan changes, cancellations, support and lost-key recovery. Do not collect customer payments until those workflows and the deployment have been independently checked.
+A verified account can replace a lost key under Licenses & billing, review invoices and release site slots. A signed completed-session webhook can associate a purchase even if the redirect was lost. Replacing a key revokes the previous key. Existing WordPress caches may take 15 minutes to expire. Configure discounts and subscription settings in the provider dashboard. Refund administration and merchant approval remain external. Validate live checkout separately, including merchant availability, tax settings, renewal failures, plan changes, cancellations, support and lost-key recovery. Do not collect customer payments until those workflows and the deployment have been independently checked.
 
 ### Feed visual results to Sentinel
 
@@ -80,3 +93,5 @@ For a custom form, provide a JSON object mapping actual field names to fixed sam
 Use one form with at least one required field and working post-name permalinks. Map 1–20 empty, visible fields. The `email` sample requires an email input. Use `name`, `subject` or `message` for text inputs and textareas. Names must begin with a letter and contain only ASCII letters, digits, underscores or hyphens, up to 64 characters. The mapping accepts no customer values or CSS selectors. File uploads, CAPTCHA, consent fields and multi-step forms are outside this check.
 
 Use a new output path each time. The runner refuses to overwrite existing files. On a failed step the process exits nonzero and can still emit a failure result. Preserve that failure in CI. Import each new result into Test Studio or run `wp vibeport sentinel browser import --test=UUID --file=/private/cart.json` on the matching clone. Run the suite to evaluate it. Results expire after an hour.
+
+For WooCommerce blocks, variable products, WPForms and navigation use the [0.11.0 fixture](../DEVELOPMENT.md#0110-acceptance-runs) and [browser command table](../vibeport/guide/SENTINEL.md#automated-checks-in-test-studio).

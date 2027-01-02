@@ -4,7 +4,12 @@ defined('ABSPATH') || exit;
 
 /** Imported browser results expire just like screenshot comparisons. */
 final class Journey {
-    const STEPS=['journey_cart'=>['product','cart','checkout'],'journey_form'=>['required','accepted']];
+    const STEPS=[
+        'journey_blocks'=>['product', 'cart', 'checkout', 'javascript'],
+        'journey_variable'=>['variation', 'product', 'cart', 'checkout', 'javascript'],
+        'journey_wpforms'=>['required', 'accepted', 'javascript'],
+        'journey_navigation'=>['links', 'search', 'javascript'],
+        'journey_cart'=>['product','cart','checkout'],'journey_form'=>['required','accepted']];
     public static function init(): void {
         // Explicitly opted-in disposable installations only. Suppression covers all mail on this fixture.
         if (!defined('VIBEPORT_DISPOSABLE_JOURNEYS') || VIBEPORT_DISPOSABLE_JOURNEYS!==true ||
@@ -34,6 +39,13 @@ final class Journey {
         if (!Visual::current($test)) return ['status'=>'inconclusive','message'=>'Import a fresh browser result.'];
         foreach ($test['visual']['steps'] as $step=>$ok)
             if (!$ok) return ['status'=>'fail','message'=>'Browser check failed at '.$step.'.'];
+        $messages=[
+        'journey_blocks'=>'Cart and Checkout blocks loaded with the selected product.',
+        'journey_variable'=>'Selected variation reached block checkout.',
+        'journey_wpforms'=>'Required fields and WPForms confirmation passed.',
+        'journey_navigation'=>'Internal navigation links and search passed.',
+        ];
+        if (isset($messages[$test['type']])) return ['status'=>'pass','message'=>$messages[$test['type']]];
         return ['status'=>'pass','message'=>$test['type']==='journey_cart'?'Cart and checkout loaded. No order placed.':'Required fields rejected an empty submission and accepted test data.'];
     }
 }
