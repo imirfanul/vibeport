@@ -2,7 +2,7 @@
 /**
  * Plugin Name: VibePort — AI Workspace
  * Description: Connect MCP assistants to a WordPress site. Review proposed content, design, SEO and store changes before applying them, with conflict checks and rollback.
- * Version: 0.12.0
+ * Version: 0.12.1
  * Requires at least: 6.5
  * Requires PHP: 8.1
  * License: GPL-2.0-or-later
@@ -10,7 +10,7 @@
  */
 namespace VibePort;
 defined('ABSPATH') || exit;
-const VERSION = '0.12.0';
+const VERSION = '0.12.1';
 const NS = 'vibeport/v1';
 const BASE = __DIR__;
 const FILE = __FILE__;
@@ -60,7 +60,10 @@ require_once BASE.'/inc/modules/sentinel/module.php';
 foreach(['inspect','editor','packages','changes','operations','commercial','catalog','connect','site-health','admin'] as $file)require_once BASE.'/inc/'.$file.'.php';
 
 function suspend(){
-    WorkspaceHealth::disconnect();
+    if (!WorkspaceHealth::disconnect()) {
+        error_log('VibePort health disconnect pending. Revoke site health in the workspace or retry after reactivation.');
+    }
+    wp_clear_scheduled_hook(WorkspaceHealth::HOOK);
     \VibePort\Sentinel\Schedule::clear();
     \VibePort\Sentinel\Telemetry::stop();
     foreach(opt('connections') as $id=>$a) revoke_key($id);

@@ -21,9 +21,17 @@ export function siteHealth(db){
     CREATE TABLE IF NOT EXISTS health_grants(
       project INTEGER PRIMARY KEY REFERENCES projects ON DELETE CASCADE,
       digest TEXT UNIQUE NOT NULL,expires INTEGER NOT NULL,
-      paired INTEGER,last_seen INTEGER,summary TEXT
+      paired INTEGER,last_seen INTEGER,summary TEXT,captured INTEGER
     );
   `);
+  if(!db.prepare('PRAGMA table_info(health_grants)').all().some(c=>c.name==='captured')){
+    db.exec('BEGIN IMMEDIATE');
+    try{
+      if(!db.prepare('PRAGMA table_info(health_grants)').all().some(c=>c.name==='captured'))
+        db.exec('ALTER TABLE health_grants ADD COLUMN captured INTEGER');
+      db.exec('COMMIT');
+    }catch(e){db.exec('ROLLBACK');throw e;}
+  }
   const get=(sql,...args)=>db.prepare(sql).get(...args);
   const run=(sql,...args)=>db.prepare(sql).run(...args);
   function manage({user,data,url,page,redirect,req},origin){
@@ -65,24 +73,33 @@ export function siteHealth(db){
     const now=Date.now(),digest=hash(key);
     let body;
     try{body=JSON.parse(raw.toString());}catch{check(false);}
-    check(body&&typeof body.site==='string'&&Object.keys(body).every(k=>k==='site'||k==='health'));
+    const allowed=action==='pair'?['site','health','credential','captured']:['site','health','captured'];
+    check(body&&typeof body.site==='string'&&Object.keys(body).every(k=>allowed.includes(k)));
+    const captured=body.captured??null;
+    if(captured!==null)check(Number.isSafeInteger(captured)&&captured>=(now-600000)*1000&&captured<=(now+300000)*1000);
     const p=get(`SELECT p.id,g.paired FROM projects p JOIN health_grants g ON p.id=g.project
       WHERE g.digest=? AND g.expires>? AND p.url=?`,digest,now,body.site);
+    if(!p&&key.startsWith('vph_')&&!get('SELECT 1 FROM health_grants WHERE digest=? AND expires>?',digest,now))
+      throw Object.assign(new Error('Inactive grant'),{statusCode:401,healthInactive:true});
     check(p,401);
     const args=[p.id,digest,now];
     const where=' WHERE project=? AND digest=? AND expires>?';
     if(action==='pair'){
       check(!p.paired&&key.startsWith('vpc_'),401);
-      const token=issue('vph_');
-      check(run('UPDATE health_grants SET digest=?,expires=?,paired=?,last_seen=?,summary=?'+where,
-        hash(token),now+duration,now,now,summary(body.health),...args).changes,401);
+      // Legacy clients expect a server-issued token. New clients persist a random key first.
+      const legacy=body.credential===undefined;
+      check(legacy?(captured===null):(captured!==null&&typeof body.credential==='string'&&/^[a-f0-9]{64}$/.test(body.credential)));
+      const token=legacy?issue('vph_'):undefined;
+      check(run('UPDATE health_grants SET digest=?,expires=?,paired=?,last_seen=?,summary=?,captured=?'+where,
+        legacy?hash(token):body.credential,now+duration,now,now,summary(body.health),captured,...args).changes,401);
       return {accepted:true,token,expires:now+duration};
     }
     check(p.paired&&key.startsWith('vph_'),401);
     if(action==='disconnect')check(run('DELETE FROM health_grants'+where,...args).changes,401);
     else{
       check(action==='publish',404);
-      check(run('UPDATE health_grants SET summary=?,last_seen=?'+where,summary(body.health),now,...args).changes,401);
+      check(run('UPDATE health_grants SET summary=?,last_seen=?,captured=?'+where+
+        ' AND (captured IS NULL OR captured<?)',summary(body.health),now,captured,...args,captured).changes,409);
     }
     return {accepted:true};
   }

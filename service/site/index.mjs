@@ -6,7 +6,7 @@ import {accounts,form,hidden,input,hash,check} from './accounts.mjs';
 import {workspace} from './workspace.mjs';
 const css=readFileSync(new URL('./style.css',import.meta.url));
 const dist=new URL('../../dist/',import.meta.url);
-const version='0.12.0';
+const version='0.12.1';
 const filename='VibePort-'+version+'.zip';
 const archive=readFileSync(new URL(filename,dist));
 const digest=hash(archive);
