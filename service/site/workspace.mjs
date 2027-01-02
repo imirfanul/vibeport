@@ -1,3 +1,4 @@
+import {projectAccess} from './project-access.mjs';
 import {reports} from './reports.mjs';
 import {reviews} from './reviews.mjs';
 import {esc} from './pages.mjs';
@@ -10,7 +11,7 @@ const item=(name,id)=>hidden(name,id);
 const roles=['viewer','editor','manager'];
 const selector=(role,own=true)=>'<label>Role<select name="role">'+roles.filter(r=>own||r!=='manager').map(r=>'<option '+(role===r?'selected':'')+'>'+r+'</option>').join('')+'</select></label>';
 const date=at=>new Date(at).toISOString().slice(0,10);
-const routes=['/workspace','/manage','/team','/rename','/invite','/accept','/withdraw','/role','/remove','/project','/instructions','/archive','/ticket','/reply','/close'];
+const routes=['/project-grant','/project-revoke','/project-role','/shared-edit','/shared-leave','/workspace','/manage','/team','/rename','/invite','/accept','/withdraw','/role','/remove','/project','/instructions','/archive','/ticket','/reply','/close'];
 export function workspace({db,auth,origin}){
   db.exec(`
     CREATE TABLE IF NOT EXISTS payments(invoice TEXT PRIMARY KEY,amount INTEGER NOT NULL,currency TEXT NOT NULL,received INTEGER NOT NULL);
@@ -26,6 +27,7 @@ export function workspace({db,auth,origin}){
   const get=(sql,...args)=>db.prepare(sql).get(...args);
   const all=(sql,...args)=>db.prepare(sql).all(...args);
   const run=(sql,...args)=>db.prepare(sql).run(...args);
+  const access=projectAccess(db);
   const report=reports(db);
   const review=reviews({db,auth,origin});
   function tickets(user,owner){
@@ -58,6 +60,10 @@ export function workspace({db,auth,origin}){
       return page('Operations','<h1>Operations</h1><a href="/manage/reports">Invoice and license reports</a><div class="grid">'+metrics+'</div>'+billing+panel('Recent accounts',clients.map(u=>row(esc(u.email),date(u.created)+' · '+u.n+' subscriptions')).join(''))+tickets(user,true));
     }
     if(req.method==='POST'){
+      if(path==='/shared-edit'||path==='/shared-leave'){
+        access.useShared(path,uid,id('project'),data);
+        return redirect('/workspace');
+      }
       if(path==='/ticket'){
         const body=str('body',2000);
         const ticket=run('INSERT INTO tickets(uid,title,created) VALUES(?,?,?)',uid,str('title',100),Date.now()).lastInsertRowid;
@@ -122,6 +128,10 @@ export function workspace({db,auth,origin}){
           const saved=run('INSERT OR IGNORE INTO projects(team,url,notes) VALUES(?,?,?)',teamId,site.href.replace(/\/$/,''),str('notes',3000));
           check(saved.changes,409);break;
         }
+        case '/project-grant':
+        case '/project-role':
+        case '/project-revoke':
+          check(manage,403);access.manage(path,project(),data);break;
         case '/instructions':
           check(edit,403);run('UPDATE projects SET notes=? WHERE id=? AND team=?',str('notes',3000),project(),teamId);break;
         case '/archive':
@@ -137,12 +147,12 @@ export function workspace({db,auth,origin}){
     const projects=all('SELECT * FROM projects WHERE team=? ORDER BY id DESC',teamId);
     const sites=projects.map(p=>'<details><summary>'+esc(p.url)+'</summary>'+para(p.notes)+
       (edit?form('/instructions',tag+item('project',p.id)+field('notes','Shared instructions',3000,p.notes),'Save instructions'):'')+
-      review.controls(p.id,manage)+(manage?form('/archive',tag+item('project',p.id),'Remove project','danger'):'')+'</details>').join('');
+      (manage?access.controls(p):'')+review.controls(p.id,manage)+(manage?form('/archive',tag+item('project',p.id),'Remove project','danger'):'')+'</details>').join('');
     const members=all('SELECT m.*,u.email FROM members m JOIN users u ON m.uid=u.id WHERE m.team=?',teamId);
     const people=members.map(m=>'<details><summary>'+esc(m.email)+' · '+m.role+'</summary>'+(own?form('/role',tag+item('uid',m.uid)+selector(m.role),'Change role')+form('/remove',tag+item('uid',m.uid),'Remove','danger'):'')+'</details>').join('');
     const pending=manage?all('SELECT email,role FROM invites WHERE team=?',teamId).map(i=>row(esc(i.email)+' · Invited',form('/withdraw',tag+item('email',i.email),'Withdraw','secondary'))).join(''):'';
     const history=all('SELECT a.*,u.email FROM activity a LEFT JOIN users u ON u.id=a.actor WHERE a.team=? ORDER BY a.id DESC LIMIT 20',teamId);
-    return page('Workspace','<span class="eyebrow">'+esc(user.email)+' · '+team.access+'</span><h1>'+esc(team.name)+'</h1>'+invites+review.inbox(uid)+
+    return page('Workspace','<span class="eyebrow">'+esc(user.email)+' · '+team.access+'</span><h1>'+esc(team.name)+'</h1>'+invites+review.inbox(uid)+access.shared(uid)+
       '<div class="actions">'+teams.map(t=>'<a href="/workspace?team='+t.id+'">'+esc(t.name)+'</a>').join('')+'<a class="btn" href="/download">Download ZIP</a><a href="/billing">Licenses &amp; billing</a></div><div class="grid">'+
       panel('Site projects','<p>Shared instructions for your team. Adding a URL grants no remote access.</p>'+sites+
         (edit?'<details><summary>Add project</summary>'+form('/project',tag+input('url','HTTPS site address','url')+field('notes','Instructions',3000),'Save project')+'</details>':''))+

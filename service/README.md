@@ -26,6 +26,14 @@ Sign in with the verified owner address. Under **Manage → Invoice and license 
 
 Daily license counts begin after this update. Each successful server verification adds one check to its current plan. Assigning a new site slot also increments the assignment count. Released and reassigned slots count again. The counters contain no site addresses or customer identifiers. Cached WordPress checks do not contact the service. These counts do not measure unique sites. Keep invoice exports private.
 
+## Project access
+
+Owners and managers can open **Project access** on a saved site and enter the verified account email of a person outside the workspace. Choosing **Share project** gives immediate access. The recipient can find the site under **Projects shared with you** at sign-in. No invitation email is sent.
+
+Viewers see the address and shared instructions. Editors can also change the instructions. If the notes changed while the editor was working, reopen the shared project to read the current version before saving. A grant does not include other projects, billing, team administration, client reviews or WordPress access. Keep sensitive information out of notes.
+
+Owners and managers can change the role or revoke access. The recipient can leave. Accepting a workspace invitation replaces any individual grants in that workspace with the team role. Removing that member later does not restore their previous grants.
+
 ## Client review
 
 A manager or workspace owner opens a site project and chooses **Request client review**. Enter an existing verified account other than your own, the SHA-256 of the release ZIP and a summary safe to share with the client. Send the ZIP through a trusted channel. The website stores the digest and does not host client ZIPs.
