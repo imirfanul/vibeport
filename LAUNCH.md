@@ -14,7 +14,8 @@ The first sales channel is VibePort's own website. WordPress still installs one 
 - [x] Provide hosted client reviews for verified accounts. Verify checksum matching, comments, approve and request-changes decisions, access revocation and project isolation.
 - [x] Implement database readiness and online encrypted SQLite backup. Restore to a separate local instance and verify stale session rejection, recovered project data, damage detection and overwrite prevention.
 - [ ] Connect verified HTTPS hosting, persistent storage, scheduled off-site backups, production restore drills, monitoring, mail provider and sender domain. Test actual email verification, invitation and recovery delivery. Review link handling, retention, rate limits and account removal.
-- [ ] Finalize reviewed terms, privacy, refund and support policies, usage and invoice reporting, refund operations, plan administration, release publishing and customer notifications.
+- [x] Provide private owner reports and CSV exports for recorded invoice payments and daily license checks by plan. Verify date boundaries, currencies, duplicate events and access restrictions.
+- [ ] Finalize reviewed terms, privacy, refund and support policies, refund operations, plan administration, release publishing and customer notifications.
 - [ ] Establish live site connections with scoped credentials, health summaries and per-site grant revocation. A URL and project notes do not constitute a connection. Add delegated project-level access, live page annotations, white-label reports, usage statistics and AI settings. Validate tenant isolation.
 - [ ] Test automatic WordPress updates from the release channel, backup and failed-update recovery. Validate multisite network activation before advertising it.
 

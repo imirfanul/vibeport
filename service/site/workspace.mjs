@@ -1,3 +1,4 @@
+import {reports} from './reports.mjs';
 import {reviews} from './reviews.mjs';
 import {esc} from './pages.mjs';
 import {address,check,form,hidden,input} from './accounts.mjs';
@@ -25,6 +26,7 @@ export function workspace({db,auth,origin}){
   const get=(sql,...args)=>db.prepare(sql).get(...args);
   const all=(sql,...args)=>db.prepare(sql).all(...args);
   const run=(sql,...args)=>db.prepare(sql).run(...args);
+  const report=reports(db);
   const review=reviews({db,auth,origin});
   function tickets(user,owner){
     const list=owner?all('SELECT * FROM tickets ORDER BY closed,id DESC LIMIT 100'):all('SELECT * FROM tickets WHERE uid=? ORDER BY id DESC LIMIT 50',user.id);
@@ -37,6 +39,7 @@ export function workspace({db,auth,origin}){
   return async ctx=>{
     const {url,page,user,owner,redirect,data,req}=ctx;
     const path=url.pathname;
+    if(path==='/manage/reports')return report(ctx);
     if(!routes.includes(path))return review.handle(ctx);
     if(!user)return redirect('/login');
     const staff=path==='/manage';
@@ -52,7 +55,7 @@ export function workspace({db,auth,origin}){
       const revenue=totals.map(x=>row(esc(x.currency.toUpperCase())+' · '+x.n+' paid invoices',esc(x.total)+' minor units')).join('');
       const failures=all('SELECT l.sub,u.email FROM subscription_health h JOIN licenses l ON h.sub=l.sub JOIN subscriptions s ON s.sub=l.sub JOIN users u ON s.uid=u.id WHERE h.status=?','payment_failed');
       const billing=panel('Recorded payments',revenue||'<p>No paid invoices recorded yet.</p>')+panel('Payment follow-up',failures.map(f=>row(esc(f.email),'Payment failed')).join('')||'<p>No outstanding payment alerts.</p>');
-      return page('Operations','<h1>Operations</h1><div class="grid">'+metrics+'</div>'+billing+panel('Recent accounts',clients.map(u=>row(esc(u.email),date(u.created)+' · '+u.n+' subscriptions')).join(''))+tickets(user,true));
+      return page('Operations','<h1>Operations</h1><a href="/manage/reports">Invoice and license reports</a><div class="grid">'+metrics+'</div>'+billing+panel('Recent accounts',clients.map(u=>row(esc(u.email),date(u.created)+' · '+u.n+' subscriptions')).join(''))+tickets(user,true));
     }
     if(req.method==='POST'){
       if(path==='/ticket'){
