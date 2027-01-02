@@ -206,6 +206,7 @@ function connections_view($r){
     }
     ?>
     <div class="vp-title"><h2>Connections</h2><p>Only connect assistants you trust. Each connection is linked to the administrator who created it.</p></div>
+    <?php WorkspaceHealth::view();?>
     <section class="vp-card"><h2>MCP endpoint</h2>
     <?php copy_field('endpoint',endpoint());?>
     <p>For clients that support Streamable HTTP, use this URL and a private Authorization header with the word Bearer, a space, then the token. The server accepts JSON POST requests. Use one connection per client.</p>

@@ -18,7 +18,8 @@ The first sales channel is VibePort's own website. WordPress still installs one 
 - [ ] Finalize reviewed terms, privacy, refund and support policies, refund operations, plan administration, release publishing and customer notifications.
 - [x] Share one project’s URL and notes with a verified account. Test read and edit roles, revocation, leaving, wider membership changes and stale saves without giving access to other projects.
 - [x] Print agency-branded client release records with request-time branding and access checks. Verify PDF rendering and omission of private workspace fields.
-- [ ] Establish live site connections with scoped credentials, health summaries and per-site grant revocation. A URL and project notes do not constitute a connection. Add live page annotations, usage statistics and AI settings. Validate tenant isolation.
+- [x] Pair an actual WordPress fixture with a project using a single-use code and a scoped reporting credential. Check data limits, expiry, tenant isolation, stale reports and revocation in both directions.
+- [ ] Verify site reporting on hosted HTTPS with real cron delivery. Add live page annotations, extended usage statistics and AI settings. Validate tenant isolation on the hosted instance.
 - [ ] Test automatic WordPress updates from the release channel, backup and failed-update recovery. Validate multisite network activation before advertising it.
 
 ## Sentinel and deployment
