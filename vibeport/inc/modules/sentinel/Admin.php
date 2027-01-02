@@ -40,6 +40,7 @@ final class Admin {
         $route('/runtime/clear','POST',static fn()=>Telemetry::clear());
         $route('/runtime/(?P<id>[a-fA-F0-9-]{36})','GET',static fn($r)=>Telemetry::history($r['id']));
         $route('/regression','GET',static fn()=>Regression::status());
+        $route('/regression/schedule','POST',static fn($r)=>Schedule::configure($r['interval']));
         $route('/regression/tests','POST',static fn($r)=>Regression::create((array)$r->get_json_params()));
         $route('/regression/tests/(?P<id>[a-fA-F0-9-]{36})','DELETE',static fn($r)=>Regression::remove($r['id']));
         $route('/regression/tests/(?P<id>[a-fA-F0-9-]{36})/visual','POST',static function($r) {

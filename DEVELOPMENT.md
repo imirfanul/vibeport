@@ -161,3 +161,25 @@ Create a fresh local WordPress fixture with a loopback home such as `http://127.
     VPS_DISPOSABLE_TEST=1 wp --path=/absolute/disposable-site eval-file "$PWD/runtime/sentinel-journey-fixture.php"
 
 Run both commands in [the browser guide](service/README.md#disposable-browser-journeys). Import each output using its corresponding saved test UUID. Execute `wp vibeport sentinel test run` and confirm both checks pass and the order list is still empty. Keep reports and databases out of version control.
+
+## 0.11.0 acceptance runs
+
+Use a fresh, disposable, site-root WordPress installation bound only to 127.0.0.1 with an empty database, the default theme, activated WooCommerce with default Cart and Checkout blocks, WPForms Lite, and the 0.11.0 ZIP. Set `WP_ENVIRONMENT_TYPE` to `local`, `WP_HTTP_BLOCK_EXTERNAL`, `DISABLE_WP_CRON` and `VIBEPORT_DISPOSABLE_JOURNEYS` to true. Enable post-name permalinks. Do not supply payment credentials or other integrations. Use another isolated site for the classic cart fixture.
+
+The fixture makes this disposable store visible to guest requests on loopback. It creates synthetic products, pages, a form and saved assertions. Discard the site after testing, including after interrupted setup.
+
+    VPS_DISPOSABLE_TEST=1 wp --user=admin --path=/absolute/disposable-site eval-file "$PWD/runtime/sentinel-store-fixture.php"
+
+Use the four commands in [Automated checks](vibeport/guide/SENTINEL.md#automated-checks-in-test-studio), adjusting the port. Import each JSON file into the matching Test Studio assertion and run the suite. Verify the cart contains the selected variation and that the store has no submitted orders. Check that an invalid form fails and that the results contain no submitted field values.
+
+Run the 0.11.0 ZIP through `runtime/tests.mjs` with `VP_ZIP=../dist/VibePort-0.11.0.zip`. Repeat the upgrade, production guard, integration, diagnostics, runtime, changes and validation suites with PHP 8.1 and 8.3. The upgrade begins with 0.10.0. Use the two-site review procedure above for native verification. The site tests run independently following the [service instructions](service/README.md).
+
+### Account and order checks
+
+Prepare another empty, single-site WordPress installation in the same isolated local environment, with VibePort and WooCommerce as the only active plugins. Disable real network and mail delivery. Use the constants above, empty standard tax rates, no products or orders, registration off and the subscriber default role. The home URL must use HTTP on 127.0.0.1 with an explicit port. Use a real, writable wp-content/mu-plugins directory. Run the web server and WP-CLI as the same user. Keep the temp directory private and outside the web root. Install the service dependencies and Chromium, then run from the repository root.
+
+    export VPS_DISPOSABLE_TEST=1 VPS_WP_ROOT=/absolute/disposable-site
+    wp --path="$VPS_WP_ROOT" --user=admin eval-file "$PWD/runtime/sentinel-order-test.php"
+    node service/sentinel-account-test.mjs
+
+The order test uses a synthetic tax rate, flat shipping, a coupon, the built-in bank transfer gateway and simulated payment status changes. The browser account test creates a temporary must-use plugin to enable registration for the test browser and capture only the synthetic subscriber's password links. Keep all server logs private. These checks do not contact an external mail provider or settle payments. Destroy the entire temporary site, database and logs after the run even if a process exits unexpectedly.

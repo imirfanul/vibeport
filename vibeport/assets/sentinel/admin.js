@@ -241,8 +241,8 @@
       add(tree,target,branches);graph.append(tree);if(grouped.size>12)graph.append(make('p','vps-muted','Showing 12 of '+grouped.size+' files in this map; see evidence below.'));main.append(graph);
       const evidence=card('Dependency evidence','Showing '+r.displayed+' of '+r.total+' matching references');evidence.append(evidenceTable(r.references));main.append(evidence);}
   }
-  const journey=t=>t==='journey_cart'||t==='journey_form';
-  const testTypes={journey_cart:'WooCommerce cart and checkout',journey_form:'Contact Form 7 submission',woo_price:'WooCommerce price',woo_stock:'WooCommerce stock status',visual_compare:'Visual comparison',http_status:'HTTP status',http_contains:'Public text contains',http_absent:'Public text absent',post_status:'Post status',option_equals:'Option equals',post_meta_equals:'Post metadata equals'};
+  const journey=t=>t.startsWith('journey_');
+  const testTypes={journey_blocks:'WooCommerce Cart and Checkout blocks',journey_variable:'WooCommerce variable product',journey_wpforms:'WPForms submission',journey_navigation:'Navigation and search',journey_cart:'WooCommerce cart and checkout',journey_form:'Contact Form 7 submission',woo_price:'WooCommerce price',woo_stock:'WooCommerce stock status',visual_compare:'Visual comparison',http_status:'HTTP status',http_contains:'Public text contains',http_absent:'Public text absent',post_status:'Post status',option_equals:'Option equals',post_meta_equals:'Post metadata equals'};
   state.runtimeData=null;state.runtimeHistory=null;state.runtimeId='';state.traceDraft={hooks:'acf/save_post, save_post',options:'',post_meta:''};state.traceFilter='all';state.runtimeBusy=false;
   state.testData=null;state.testBusy=false;state.testStop=false;state.testDraft={name:'',type:'http_status',path:'/',status:'200',post_id:'',key:'',expected:''};state.gate=null;state.manifestResult=null;state.manifestBusy=false;
   const when=t=>new Date(Number(t)*1000).toLocaleString();
@@ -337,7 +337,7 @@
       if(t.type==='woo_stock')form.append(labeled('Stock status',select(t.status,{instock:'In stock',outofstock:'Out of stock',onbackorder:'On backorder'},v=>t.status=v)));
       else form.append(labeled('Stored active price (e.g. 19.95)',textInput(t.expected,'19.95',v=>t.expected=v)));
     }
-    if(journey(t.type))form.append(make('p','vps-muted','Enter the product or form page path. Import a journey.json result from the disposable browser runner after saving.'));
+    if(journey(t.type))form.append(make('p','vps-muted','Enter the public page path. Import a journey.json result from the disposable browser runner after saving.'));
     if(t.type==='visual_compare'){
       const percent=textInput(t.percent??'2','2',v=>t.percent=v);
       Object.assign(percent,{type:'number',min:'0',max:'100',step:'0.01',required:true});
@@ -352,6 +352,19 @@
     }
     const submit=make('button','vps-btn primary','Save assertion');submit.type='submit';submit.disabled=state.testBusy||d.tests.length>=d.limit;
     form.addEventListener('submit',e=>{e.preventDefault();createTest();});form.append(submit);section.append(form);main.append(section);
+    const schedule=card('Automatic checks','WP-Cron runs the saved suite on this site. Browser measurements still need a fresh import. A scheduled pass never deploys a release.');
+    const info=d.schedule,interval=select(info.interval,{off:'Off',hourly:'Hourly',twicedaily:'Every 12 hours',daily:'Daily'},()=>{});
+    const apply=button('Save schedule',async()=>{
+      state.testBusy=true;state.error='';render();
+      try{
+        await api('regression/schedule','POST',{interval:interval.value});
+        state.testData=await api('regression');state.notice='Schedule updated.';
+      }catch(e){setErr(e);}finally{state.testBusy=false;render();}
+    },'vps-btn');
+    apply.disabled=state.testBusy;
+    add(schedule,add(make('div','vps-actions'),labeled('Run frequency',interval),apply),
+      make('p','vps-muted','Last result · '+info.outcome+(info.last?' · '+when(info.last):'')+(info.next?' · Next due '+when(info.next):'')));
+    main.append(schedule);
     const suite=card('Configured suite',d.tests.length+' / '+d.limit+' assertions. Expected scalar values are hashed and never included in reports.');
     const target=x=>{
       if(x.type!=='visual_compare'&&!journey(x.type))return (x.path||x.key||((x.type.startsWith('woo_')?'Product ':'Post ')+x.post_id))+(x.expected_status?' · '+x.expected_status:'');

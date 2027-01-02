@@ -6,6 +6,10 @@ defined('ABSPATH') || exit;
 final class Diagnostics {
     private const GUIDANCE=[
         'journey_cart'=>'Check the product, classic cart and checkout templates on the disposable store.',
+        'journey_blocks'=>'Check the product, block pages and Store API responses.',
+        'journey_variable'=>'Check variation availability and block cart selections.',
+        'journey_wpforms'=>'Check required fields, confirmation message and script errors.',
+        'journey_navigation'=>'Check internal navigation links, search indexing and page scripts.',
         'journey_form'=>'Check required field validation and the Contact Form 7 response on the disposable site.',
         'woo_price'=>'Check the product or variation ID, active price, sale dates and store currency.',
         'woo_stock'=>'Check the product stock status, inventory settings and backorders.',
