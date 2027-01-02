@@ -1,3 +1,4 @@
+import {invoices} from './invoice-query.mjs';
 import {check} from './accounts.mjs';
 import {esc} from './pages.mjs';
 
@@ -30,7 +31,7 @@ export function reports(db){
       throw error;
     }
   };
-  return ({user,owner,url,req,res,page,redirect})=>{
+  return async ({user,owner,url,req,res,page,redirect})=>{
     if(!user)return redirect('/login');
     check(owner,403);
     check(req.method==='GET',405);
@@ -43,18 +44,14 @@ export function reports(db){
     const usage=all('SELECT * FROM daily_usage WHERE day BETWEEN ? AND ? ORDER BY day,plan',from,to);
     const first=all('SELECT min(day) first FROM daily_usage')[0].first;
     const coverage=first?'First recorded check on '+esc(first)+' UTC. Earlier activity was not backfilled.':'No successful checks recorded yet.';
-    const filter=' FROM payments WHERE received>=? AND received<?';
-    const args=[start,end+day];
-    const totals=all('SELECT currency,count(*) n,sum(amount) amount'+filter+' GROUP BY currency ORDER BY currency',...args);
     if(file!==null){
       check(['invoices','usage'].includes(file));
-      const invoices=file==='invoices';
-      if(invoices&&totals.reduce((sum,t)=>sum+t.n,0)>10000)
+      const exportPayments=file==='invoices';
+      const rows=exportPayments?await invoices(db,'export',start,end+day):usage;
+      if(rows.length>10000)
         return page('Shorten the report','<h1>Choose a shorter range</h1><p>Each export can contain up to 10,000 invoices.</p><a href="/manage/reports">Reports</a>',413);
-      const rows=invoices?all('SELECT invoice,received,currency,amount'+filter+' ORDER BY received,invoice LIMIT 10001',...args):usage;
-      check(rows.length<=10000,413);
-      let result=line(invoices?['invoice','received_utc','currency','amount_minor']:['day_utc','plan','successful_checks','new_assignments']);
-      for(const r of rows)result+=line(invoices?[r.invoice,new Date(r.received).toISOString(),r.currency.toUpperCase(),r.amount]:
+      let result=line(exportPayments?['invoice','received_utc','currency','amount_minor']:['day_utc','plan','successful_checks','new_assignments']);
+      for(const r of rows)result+=line(exportPayments?[r.invoice,new Date(r.received).toISOString(),r.currency.toUpperCase(),r.amount]:
         [r.day,r.plan,r.checks,r.activations]);
       res.writeHead(200,{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="vibeport-'+file+'-'+from+'-'+to+'.csv"'});
       return res.end(result);
@@ -67,7 +64,8 @@ export function reports(db){
       plans.set(r.plan,p);
     }
     const row=(a,b)=>'<div class="row"><strong>'+esc(a)+'</strong><span>'+esc(b)+'</span></div>';
-    const money=totals.map(t=>row(t.currency.toUpperCase(),t.n+' invoices · '+t.amount+' minor units')).join('');
+    const totals=await invoices(db,'range',start,end+day);
+    const money=totals.map(t=>row(t.currency.toUpperCase(),t.n+' invoices · '+t.total+' minor units')).join('');
     const sites=Array.from(plans,([name,p])=>row(name,p.checks+' checks · '+p.activations+' new assignments')).join('');
     return page('Reports','<a href="/manage">Operations</a><h1>Reports</h1><p>Inclusive UTC dates, up to 366 days.</p>'+
       '<form class="actions" method="get" action="/manage/reports"><label>From<input type="date" required name="from" value="'+from+'"></label>'+

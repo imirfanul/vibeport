@@ -3,6 +3,7 @@ import {createServer} from 'node:http';
 import {once} from 'node:events';
 import {readFileSync} from 'node:fs';
 import {chromium} from 'playwright';
+import {hash} from './site/accounts.mjs';
 import {licensing} from './server.mjs';
 
 const sent=[];
@@ -44,7 +45,10 @@ try{
   assert.equal((await submit('/accept',{team:1},guest)).status,409);
   assert.equal((await submit('/accept',{team:1},user)).status,303);
   assert.match(await (await get('/workspace?team=1',user)).text(),/&lt;b&gt;review&lt;\/b&gt;/);
-  const edit={team:1,project:1,notes:'New instructions'};
+  const edit={team:1,project:1,notes:'New instructions',revision:hash(project.notes)};
+  const readBrand=async()=> (await (await get('/workspace',owner)).text()).match(/name="branding_revision" value="([a-f0-9]{64})"/)[1];
+  const brand={team:1,name:'Example & Partners',color:'blue',branding_revision:await readBrand()};
+  assert.equal((await submit('/branding',brand,user)).status,403);
   assert.equal((await submit('/instructions',edit,user)).status,403);
   assert.equal((await submit('/role',{team:1,uid:2,role:'editor'},owner)).status,303);
   assert.equal((await submit('/instructions',edit,user)).status,303);
@@ -83,9 +87,10 @@ try{
   assert.equal((await submit('/remove',{team:1,uid:3},owner)).status,303);
   assert.doesNotMatch(await shared(),/Projects shared with you/);
   assert.equal((await submit('/archive',{team:1,project:2},owner)).status,303);
-  assert.equal((await submit('/instructions',edit,owner)).status,303);
+  assert.equal((await submit('/instructions',{...edit,revision},owner)).status,409);
+  assert.equal((await submit('/instructions',{...edit,revision:hash(change.notes)},owner)).status,303);
   console.log('PASS single-project isolation, role changes, stale edits, revocation, departure and workspace transition');
-  const brand={team:1,name:'Example & Partners',color:'blue'};
+
   assert.equal((await submit('/branding',brand,user)).status,403);
   assert.equal((await submit('/branding',{...brand,color:'invalid'},owner)).status,400);
   assert.equal((await submit('/branding',brand,owner)).status,303);
@@ -95,7 +100,8 @@ try{
   assert.equal((await submit('/reviews/request',{...request,email:env.OWNER_EMAIL},owner)).status,409);
   assert.equal((await submit('/reviews/request',request,owner)).status,303);
   assert.equal(sent.at(-1).to,'guest@example.org');
-  assert.equal((await submit('/branding',{...brand,name:'Next agency'},owner)).status,303);
+  assert.equal((await submit('/branding',{...brand,name:'Next agency'},owner)).status,409);
+  assert.equal((await submit('/branding',{...brand,name:'Next agency',branding_revision:await readBrand()},owner)).status,303);
   assert.equal((await get('/review/print?id=1',user)).status,403);
   const printed=await (await get('/review/print?id=1',guest)).text();
   assert.match(printed,/Example &amp; Partners/);
@@ -129,9 +135,10 @@ try{
   assert.equal((await submit('/reviews/decide',{...decision,id:2,digest:'c'.repeat(64),decision:'Changes requested',message:'Fix layout'},guest)).status,303);
   assert.match(await (await get('/review?id=2',owner)).text(),/Changes requested/);
   assert.match(await (await get('/review/print?id=2',guest)).text(),/Next agency.*Changes requested/s);
-  assert.equal((await submit('/branding',{...brand,name:''},owner)).status,303);
+  assert.equal((await submit('/branding',{...brand,name:'',branding_revision:await readBrand()},owner)).status,303);
   console.log('PASS per-workspace report identity, frozen branding, private fields excluded and revoked access');
   assert.equal((await submit('/reviews/request',request,owner)).status,303);
+  assert.match(await (await get('/review/print?id=3',owner)).text(),/Release record/);
   assert.equal((await submit('/reviews/revoke',{id:3},owner)).status,303);
   assert.equal((await submit('/reviews/decide',{...decision,id:3},guest)).status,403);
   console.log('PASS isolated client access, comments, checksum binding, decisions, repeat submission and revocation');
