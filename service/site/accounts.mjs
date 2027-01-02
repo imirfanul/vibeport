@@ -50,13 +50,13 @@ export function accounts({db,env,origin,local,sendMail}){
     if(!key||!/^[0-9a-f]{64}$/.test(key))return null;
     return get('SELECT users.id,email FROM users JOIN sessions ON sessions.uid=users.id WHERE digest=? AND expires>?',hash(key),Date.now());
   }
-  async function notify(to,subject,text){
-    if(sendMail)return sendMail({to,subject,text});
+  async function notify(to,subject,text,cancel){
+    if(sendMail)return sendMail({to,subject,text},cancel);
     // Only allow local development mail files on a loopback deployment.
     if(local&&env.PREVIEW_MAIL_DIR)return writeFile(join(env.PREVIEW_MAIL_DIR,token()+'.json'),JSON.stringify({to,subject,text}),{mode:0o600,flag:'wx'});
     check(env.MAIL_ENDPOINT&&env.MAIL_TOKEN&&new URL(env.MAIL_ENDPOINT).protocol==='https:',503);
     const response=await fetch(env.MAIL_ENDPOINT,{method:'POST',headers:{Authorization:'Bearer '+env.MAIL_TOKEN,'Content-Type':'application/json'},
-      body:JSON.stringify({to,subject,text}),redirect:'error',signal:AbortSignal.timeout(8000)});
+      body:JSON.stringify({to,subject,text}),redirect:'error',signal:AbortSignal.any([AbortSignal.timeout(8000),...(cancel?[cancel]:[])])});
     check(response.ok,503);
   }
   function limit(key,max=6){
@@ -141,7 +141,8 @@ export function accounts({db,env,origin,local,sendMail}){
       run('DELETE FROM confirmations WHERE email=?',record.email);
       if(path==='/verify'){
         id=run('INSERT INTO users(email,secret,created) VALUES(?,?,?)',record.email,secret,Date.now()).lastInsertRowid;
-        run('INSERT INTO teams(owner,name) VALUES(?,?)',id,'My workspace');
+        const team=run('INSERT INTO teams(owner,name) VALUES(?,?)',id,'My workspace').lastInsertRowid;
+        run('INSERT INTO activity(team,actor,event,at) VALUES(?,?,?,?)',team,id,'Created workspace',Date.now());
       }else{
         id=get('SELECT id FROM users WHERE email=?',record.email)?.id;check(id,409);
         run('UPDATE users SET secret=? WHERE id=?',secret,id);

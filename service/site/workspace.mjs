@@ -40,6 +40,7 @@ export function workspace({db,auth,origin,health}){
     catch(error){db.exec('ROLLBACK');throw error;}
   }
   const lease=60000;
+  const submissions=new Map();
   function delivery(team,email){
     // A late response must never overwrite a new attempt or a replacement invitation.
     const attempt=randomUUID();
@@ -47,10 +48,12 @@ export function workspace({db,auth,origin,health}){
       ON CONFLICT(team,email) DO UPDATE SET attempt=excluded.attempt,started=excluded.started,state='sending'`,
       team.id,email,attempt,Date.now());
     return async ()=>{
+      const submission=new AbortController();
+      submissions.set(attempt,submission);
       let state='submitted';
       try{
-        await auth.notify(email,'VibePort workspace invitation','Sign in or create an account with this email, then accept the invitation to '+team.name+' in your workspace.\n'+origin.origin+'/workspace');
-      }catch{state='failed';}
+        await auth.notify(email,'VibePort workspace invitation','Sign in or create an account with this email, then accept the invitation to '+team.name+' in your workspace.\n'+origin.origin+'/workspace',submission.signal);
+      }catch{state='failed';}finally{submissions.delete(attempt);}
       try{
         run('UPDATE invite_delivery SET state=? WHERE team=? AND email=? AND attempt=?',state,team.id,email,attempt);
       }catch{
@@ -146,7 +149,7 @@ export function workspace({db,auth,origin,health}){
     }
     const tag=item('team',teamId);
     if(req.method==='POST'){
-      let notify;
+      let notify,cancel;
       write(()=>{
         const team=memberships().find(t=>t.id===teamId);
         check(team,403);
@@ -184,8 +187,13 @@ export function workspace({db,auth,origin,health}){
             notify=delivery(team,email);
             break;
           }
-          case '/withdraw':
-            check(manage,403);run('DELETE FROM invites WHERE team=? AND email=?',teamId,address(data.get('email')));break;
+          case '/withdraw':{
+            check(manage,403);
+            const email=address(data.get('email'));
+            cancel=get('SELECT attempt FROM invite_delivery WHERE team=? AND email=?',teamId,email)?.attempt;
+            run('DELETE FROM invites WHERE team=? AND email=?',teamId,email);
+            break;
+          }
           case '/role':
             check(own&&roles.includes(role),403);check(run('UPDATE members SET role=? WHERE uid=? AND team=?',role,id('uid'),teamId).changes,404);break;
           case '/remove':
@@ -214,6 +222,7 @@ export function workspace({db,auth,origin,health}){
         }
         run('INSERT INTO activity(team,actor,event,at) VALUES(?,?,?,?)',teamId,uid,path.slice(1),Date.now());
       });
+      if(cancel)submissions.get(cancel)?.abort();
       if(notify)await notify();
       return redirect('/workspace?team='+teamId);
     }

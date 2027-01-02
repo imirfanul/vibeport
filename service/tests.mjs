@@ -1,8 +1,12 @@
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import assert from 'node:assert/strict';
 import {once} from 'node:events';
 import Stripe from 'stripe';
 import {licensing} from './server.mjs';
-const env={OWNER_EMAIL:'sample@example.org',BILLING_ENABLED:"true",PUBLIC_URL:'http://127.0.0.1:8787',LICENSE_DATABASE:':memory:',STRIPE_WEBHOOK_SECRET:'fixture-secret',PRICE_SOLO:'price_solo',PRICE_STUDIO:'price_studio',PRICE_AGENCY:'price_agency'};
+const dir=mkdtempSync(join(tmpdir(),'vibeport-test-'));
+const env={OWNER_EMAIL:'sample@example.org',BILLING_ENABLED:"true",PUBLIC_URL:'http://127.0.0.1:8787',LICENSE_DATABASE:join(dir,'test.sqlite'),STRIPE_WEBHOOK_SECRET:'fixture-secret',PRICE_SOLO:'price_solo',PRICE_STUDIO:'price_studio',PRICE_AGENCY:'price_agency'};
 const stripe=new Stripe('sk_test_local_fixture');
 const checkout={id:'cs_fixture',status:'open',url:'https://checkout.stripe.com/fixture',mode:'subscription',subscription:'sub_fixture',customer:'cus_fixture'};
 const sub={id:'sub_fixture',customer:'cus_fixture',status:'active',items:{data:[{price:{id:env.PRICE_SOLO}}]}};
@@ -137,4 +141,4 @@ try{
  assert.equal((await post('/delete-account','password=fixturePassphrase!',{cookie:session})).status,303);
  console.log('PASS checkout reuse, pending deletion guard, delayed settlement, late webhook and abandoned checkout');
  console.log('PASS recovery, invoices, key rotation, payment replay, simulated checkout, one-time claim, three plans, capacity, release, portal, cancellation and signed webhook');
-}finally{app.close();}
+}finally{await new Promise(resolve=>app.close(resolve));rmSync(dir,{recursive:true,force:true});}
