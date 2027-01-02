@@ -20,6 +20,27 @@ For hosted testing set PUBLIC_URL to a dedicated HTTPS origin, point LICENSE_DAT
 
 Use a browser binary with Playwright. Run `node tests.mjs` for simulated payments and `node site-test.mjs` for account, permission, support, download and mobile/desktop browser checks. Run `node journey-test.mjs` for the Contact Form 7 mapping checks. VP_CHROMIUM optionally selects a Chromium executable. No payments or external emails are sent by these tests. The public policy pages are preview copy requiring review before trading. See [launch criteria](../LAUNCH.md).
 
+## Client review
+
+A manager or workspace owner opens a site project and chooses **Request client review**. Enter an existing verified account other than your own, the SHA-256 of the release ZIP and a summary safe to share with the client. Send the ZIP through a trusted channel. The website stores the digest and does not host client ZIPs.
+
+The recipient signs in to their own workspace and opens the request within seven days. The request shares the site address, release summary, digest and discussion. It grants no workspace membership, WordPress access or access to project instructions. Existing project members retain their normal team access. The reviewer can post comments and then enter the checksum computed from their own ZIP and a reason to approve or request changes. A decision is final for that request. Create a new request for a revision. Revocation removes external access and retains the record on the project. Deleting the project also deletes its reviews. These decisions are separate from signed WordPress release approvals.
+
+## Service recovery
+
+The readiness endpoint at /healthz checks the web process and core database tables. Monitor its HTTP status separately from outbound email, payment provider health, database write access and disk capacity. Run `node backup-test.mjs` to exercise recovery against an isolated SQLite database.
+
+For a private Linux installation, use a filesystem with hard links and owner-only directories outside the web root. Keep the key in a separate backed-up secret store and mount it as a regular 0600 file. Generate a **new** 32-byte random key only for initial setup. Never overwrite a key needed by previous snapshots. Use unique snapshot names.
+
+    umask 077
+    mkdir -m 700 /private/recovery
+    export VIBEPORT_BACKUP_SECRET_FILE=/private/secrets/vibeport.key
+    node -e "require('node:fs').writeFileSync(process.env.VIBEPORT_BACKUP_SECRET_FILE,require('node:crypto').randomBytes(32),{flag:'wx',mode:0o600})"
+    node backup.mjs backup "$LICENSE_DATABASE" /private/recovery/example.vpb
+    node backup.mjs restore /private/recovery/example.vpb /private/recovery/isolated.sqlite
+
+Backups use the SQLite online backup API with WAL support, integrity and foreign key checks, and AES-256-GCM authenticated encryption. Restore uses a new path and clears sessions, verification and password reset links, and pending team invitations. Both operations need temporary space for unencrypted data. Protect the disk and clean up any abandoned temporary files after interrupted operations. Test snapshots on a private instance with external delivery and billing disabled. Keep live service data separate. Before any cutover, stop writers, reconcile post-snapshot deletions, access revocations, passwords, keys, review permissions and billing events, test representative accounts, then switch the database path and restart. Schedule encrypted off-site copies, retention and regular drills on your own infrastructure. Back up service configuration, source and release artifacts separately.
+
 ## Compare page versions
 
 For a public page on a trusted staging site, install Chromium and capture a baseline before editing. Use a new directory for each URL and keep the browser and operating system consistent.
@@ -42,16 +63,16 @@ Independent mode is active unless the operator explicitly enables licensing in W
 | Studio | 5 | Solo plus product_batch and replace_many |
 | Agency | 25 | Studio plus connected site reports and queued fleet requests |
 
-A controlling site currently accepts 20 configured destinations and eight per batch. Those limits are independent of the Agency subscription capacity. Existing WordPress and per-connection permissions still apply. No prices or billing intervals are hard-coded.
+A controlling site currently accepts 20 configured destinations and eight per batch. Those limits are independent of the Agency subscription capacity. Existing WordPress and per-connection permissions still apply. Provider price IDs determine the amounts charged. Keep the proposed display prices consistent with the provider before enabling checkout.
 
 1. Billing is disabled by default. Set BILLING_ENABLED=true only for an authorized test integration. Use a Stripe test account. Create three separate recurring Price objects in your chosen currency and enable the billing portal. Configure the service origin on an HTTPS host with no subpath. For development, loopback is accepted by the Node service. The WordPress client requires an HTTPS service.
 2. Store PUBLIC_URL, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, PRICE_SOLO, PRICE_STUDIO, PRICE_AGENCY and LICENSE_DATABASE in the service environment. Use three different price IDs. Choose a private persistent absolute path for the SQLite database with a writable parent directory. Keep file permissions restrictive.
-3. Start the server using the command below. It binds to 127.0.0.1 on PORT, which defaults to 8787. Put your own HTTPS reverse proxy in front of it. Preserve the public Origin header and the raw webhook body. Rate-limit requests at the proxy, avoid logging sensitive headers and query strings, and secure database backups.
+3. Start the server using the command below. It binds to 127.0.0.1 on PORT, which defaults to 8787. Put your own HTTPS reverse proxy in front of it. Preserve the public Origin header and the raw webhook body. Set TRUST_LOCAL_PROXY=true only when a trusted loopback proxy overwrites X-Real-IP with a validated single client address for every request and clients cannot access Node directly. The default uses the socket address. Rate-limit requests at the proxy, avoid logging sensitive headers and query strings, and secure database backups.
 
     node server.mjs
 
-4. Configure the test webhook endpoint at POST /webhook for checkout.session.completed, invoice.paid, invoice.payment_failed and customer.subscription.deleted. Deletion removes the license and site assignments. Verification separately fetches subscription status from Stripe. Active and trialing subscriptions with a matching price are eligible.
-5. Create a verified account, sign in, visit /pricing, choose a plan and finish test checkout in the same browser. A two-hour cookie ties the claim to that browser. Save the one-time license in a secure password manager. The service retains a digest of the license. Treat the original key as access to the billing portal.
+4. Configure the test webhook endpoint at POST /webhook for checkout.session.completed, checkout.session.expired, checkout.session.async_payment_succeeded, checkout.session.async_payment_failed, invoice.paid, invoice.payment_failed and customer.subscription.deleted. Deletion removes the license and site assignments. Verification separately fetches subscription status from Stripe. Active and trialing subscriptions with a matching price are eligible.
+5. Create a verified account, sign in, visit /pricing, choose a plan and finish test checkout in the same browser. A two-hour cookie ties the claim to that browser. Save the one-time license in a secure password manager. The service retains a digest of the license. Opening the billing portal requires the linked account session.
 6. In the test WordPress site's wp-config.php, before WordPress loads, enable licensing only after you have the service and test key available.
 
     define('VIBEPORT_LICENSE_URL', 'https://billing.example');
@@ -59,6 +80,8 @@ A controlling site currently accepts 20 configured destinations and eight per ba
     define('VIBEPORT_LICENSE_REQUIRED', true);
 
 7. Open VibePort Settings and verify the subscription. Verification sends the key and a digest of the home URL to the operator. Successful responses are cached for 15 minutes. A missing or unavailable subscription restricts tools in licensing mode. Release the site from its subscription before moving it to a new domain. Keep independent backups.
+
+Each account can start one subscription. Use the provider portal to change plans. Retrying checkout resumes its recorded session. A completed but unsettled checkout keeps the account linked while access checks continue to require an eligible active plan. A customer can close an unpaid session under Billing. An unconfirmed creation after a network outage can be retried with the same plan for 23 hours. After that window, reconcile the account against provider records before clearing a pending reservation. Never start another subscription on the assumption that a timeout means the request failed.
 
 A verified account can replace a lost key under Licenses & billing, review invoices and release site slots. A signed completed-session webhook can associate a purchase even if the redirect was lost. Replacing a key revokes the previous key. Existing WordPress caches may take 15 minutes to expire. Configure discounts and subscription settings in the provider dashboard. Refund administration and merchant approval remain external. Validate live checkout separately, including merchant availability, tax settings, renewal failures, plan changes, cancellations, support and lost-key recovery. Do not collect customer payments until those workflows and the deployment have been independently checked.
 

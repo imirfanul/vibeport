@@ -28,10 +28,21 @@ export function accounts({db,env,origin,local,sendMail}){
     PRAGMA foreign_keys=ON;
     CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY AUTOINCREMENT,email TEXT UNIQUE NOT NULL,secret TEXT NOT NULL,created INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS sessions(digest TEXT PRIMARY KEY,uid INTEGER REFERENCES users ON DELETE CASCADE,expires INTEGER NOT NULL);
-    CREATE TABLE IF NOT EXISTS confirmations(digest TEXT PRIMARY KEY,email TEXT NOT NULL,action TEXT NOT NULL,expires INTEGER NOT NULL,UNIQUE(email,action));
+    CREATE TABLE IF NOT EXISTS confirmations(digest TEXT PRIMARY KEY,email TEXT NOT NULL,action TEXT NOT NULL,expires INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS throttle(bucket TEXT PRIMARY KEY,until INTEGER NOT NULL,count INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS checkouts(uid INTEGER PRIMARY KEY REFERENCES users ON DELETE RESTRICT,plan TEXT NOT NULL,claim TEXT UNIQUE NOT NULL,created INTEGER NOT NULL,sid TEXT UNIQUE);
+    CREATE TABLE IF NOT EXISTS ended(sub TEXT PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS subscriptions(sub TEXT PRIMARY KEY,uid INTEGER REFERENCES users ON DELETE CASCADE);
   `);
+  // Migrate the preview schema without invalidating outstanding links.
+  if(db.prepare("PRAGMA index_list(confirmations)").all().some(i=>i.origin==='u')){
+    db.exec(`BEGIN IMMEDIATE;
+      ALTER TABLE confirmations RENAME TO previous_confirmations;
+      CREATE TABLE confirmations(digest TEXT PRIMARY KEY,email TEXT NOT NULL,action TEXT NOT NULL,expires INTEGER NOT NULL);
+      INSERT INTO confirmations SELECT * FROM previous_confirmations;
+      DROP TABLE previous_confirmations;
+      COMMIT;`);
+  }
   const get=(s,...args)=>db.prepare(s).get(...args);
   const run=(s,...args)=>db.prepare(s).run(...args);
   function identify(req){
@@ -88,9 +99,10 @@ export function accounts({db,env,origin,local,sendMail}){
       if(Boolean(exists)===(path==='/recover')){
         const key=token(),action=exists?'/reset':'/verify';
         run('DELETE FROM confirmations WHERE expires<=?',Date.now());
-        run('INSERT OR REPLACE INTO confirmations VALUES(?,?,?,?)',hash(key),email,action,Date.now()+1800000);
-        await notify(email,exists?'Reset your VibePort password':'Verify your VibePort email',
-          'Open this link within 30 minutes. If you did not request this, ignore this message.\n'+origin.origin+action+'?token='+key);
+        run('INSERT INTO confirmations VALUES(?,?,?,?)',hash(key),email,action,Date.now()+1800000);
+        try{await notify(email,exists?'Reset your VibePort password':'Verify your VibePort email',
+          'Open this link within 30 minutes. If you did not request this, ignore this message.\n'+origin.origin+action+'?token='+key);}
+        catch(error){run('DELETE FROM confirmations WHERE digest=?',hash(key));throw error;}
       }
       return out('Check your email','<p>If the address is eligible, a link will arrive shortly.</p><a href="/login">Back to sign in</a>');
     }
@@ -99,20 +111,22 @@ export function accounts({db,env,origin,local,sendMail}){
     if(path==='/login'||path==='/delete-account'){
       const email=path==='/login'?address(data.get('email')):user?.email;
       check(email,401);
-      limit('login:'+email,12);
+      const bucket='login:'+req.clientAddress+':'+email;
+      limit(bucket,12);
       const u=get('SELECT * FROM users WHERE email=?',email);
       const [salt,digest]=(u?.secret||token()+':'+token()+token()).split(':');
       const key=await derive(password,salt);
       if(!timingSafeEqual(key,Buffer.from(digest,'hex'))||!u||!get('SELECT id FROM users WHERE id=? AND secret=?',u.id,u.secret))
         return out('Sign in failed','<p>Check your email and password.</p><a href="/login">Try again</a>',401);
       if(path==='/delete-account'){
+        if(get('SELECT 1 FROM checkouts WHERE uid=?',u.id))return out('Checkout pending','Finish your checkout or close it on the billing page before deleting the account.',409);
         if(get('SELECT sub FROM subscriptions WHERE uid=?',u.id))return out('Subscription linked','Cancel your subscription and wait for it to end before deleting the account.',409);
         run('DELETE FROM confirmations WHERE email=?',email);
         run('DELETE FROM invites WHERE email=?',email);
         run('DELETE FROM users WHERE id=?',u.id);
         return redirect('/');
       }
-      run('DELETE FROM throttle WHERE bucket=?',hash('login:'+email));
+      run('DELETE FROM throttle WHERE bucket=?',hash(bucket));
       session(res,u.id);
       return redirect(data.get('next')==='pricing'?'/pricing':'/workspace');
     }
@@ -124,6 +138,7 @@ export function accounts({db,env,origin,local,sendMail}){
     let id;
     try{
       check(run('DELETE FROM confirmations WHERE digest=? AND expires>?',digest,Date.now()).changes===1,409);
+      run('DELETE FROM confirmations WHERE email=?',record.email);
       if(path==='/verify'){
         id=run('INSERT INTO users(email,secret,created) VALUES(?,?,?)',record.email,secret,Date.now()).lastInsertRowid;
         run('INSERT INTO teams(owner,name) VALUES(?,?)',id,'My workspace');

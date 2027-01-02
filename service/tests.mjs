@@ -4,9 +4,13 @@ import Stripe from 'stripe';
 import {licensing} from './server.mjs';
 const env={OWNER_EMAIL:'sample@example.org',BILLING_ENABLED:"true",PUBLIC_URL:'http://127.0.0.1:8787',LICENSE_DATABASE:':memory:',STRIPE_WEBHOOK_SECRET:'fixture-secret',PRICE_SOLO:'price_solo',PRICE_STUDIO:'price_studio',PRICE_AGENCY:'price_agency'};
 const stripe=new Stripe('sk_test_local_fixture');
-const checkout={id:'cs_fixture',status:'complete',url:'https://checkout.stripe.com/fixture',mode:'subscription',subscription:'sub_fixture',customer:'cus_fixture'};
+const checkout={id:'cs_fixture',status:'open',url:'https://checkout.stripe.com/fixture',mode:'subscription',subscription:'sub_fixture',customer:'cus_fixture'};
 const sub={id:'sub_fixture',customer:'cus_fixture',status:'active',items:{data:[{price:{id:env.PRICE_SOLO}}]}};
-stripe.checkout.sessions.create=async args=>{checkout.metadata=args.metadata;return checkout};
+let created=0;
+stripe.checkout.sessions.create=async (args,options)=>{
+  assert.equal(options.idempotencyKey,'vibeport-'+args.metadata.claim);
+  created++;checkout.metadata=args.metadata;return checkout;
+};
 stripe.checkout.sessions.retrieve=async()=>checkout;
 stripe.subscriptions.retrieve=async()=>sub;
 stripe.billingPortal.sessions.create=async()=>({url:'https://billing.stripe.com/fixture'});
@@ -20,6 +24,11 @@ try{
  const confirmed=await post('/verify',new URLSearchParams({token:secret,password:'fixturePassphrase!'}));
  const session=confirmed.headers.get('set-cookie').split(';')[0];
  const res=await post('/checkout','plan=solo',{cookie:session});assert.equal(res.status,303);
+ assert.equal((await post('/checkout','plan=solo',{cookie:session})).status,303);
+ assert.equal(created,1);
+ assert.equal((await post('/checkout','plan=agency',{cookie:session})).status,409);
+ assert.equal((await post('/delete-account','password=fixturePassphrase!',{cookie:session})).status,409);
+ checkout.status='complete';
  const cookie=session+'; '+res.headers.get('set-cookie').split(';')[0];
  const claim=()=>fetch(base+'/claim?session_id=cs_fixture',{headers:{cookie}});
  const webhook=event=>{
@@ -27,7 +36,12 @@ try{
    return post('/webhook',body,{'stripe-signature':stripe.webhooks.generateTestHeaderString({payload:body,secret:env.STRIPE_WEBHOOK_SECRET})});
  };
  const payment={type:'checkout.session.completed',id:'evt_paid',data:{object:checkout}};
+ sub.status='incomplete';
  assert.equal((await webhook(payment)).status,200);
+ assert.equal((await claim()).status,403);
+ assert.equal((await post('/checkout','plan=solo',{cookie:session})).status,409);
+ sub.status='active';
+ assert.equal((await webhook({...payment,type:'checkout.session.async_payment_succeeded',id:'evt_ready'})).status,200);
  assert.equal((await webhook(payment)).status,200);
  const billing=async()=>await (await fetch(base+'/billing',{headers:{cookie:session}})).text();
  assert.match(await billing(),/solo · active/);
@@ -40,7 +54,8 @@ try{
    assert.equal((await (await verify('b')).json()).plan,plan);
  }
  sub.status='canceled';assert.equal((await verify('b')).status,403);
- sub.status='active';assert.equal((await post('/portal','key='+key)).status,303);
+ sub.status='active';assert.equal((await post('/portal','key='+key)).status,403);
+ assert.equal((await post('/portal','key='+key,{cookie:session})).status,303);
  const manage=async()=>await (await fetch(base+'/manage',{headers:{cookie:session}})).text();
  const invoice={id:'in_fixture',customer:sub.customer,subscription:sub.id,currency:'usd',amount_paid:900};
  const failed={type:'invoice.payment_failed',created:1001,id:'evt_failed',data:{object:invoice}};
@@ -50,6 +65,7 @@ try{
  assert.equal((await webhook(settled)).status,200);
  assert.equal((await webhook({...settled,id:'evt_duplicate'})).status,200);
  assert.equal((await webhook({...failed,id:'evt_delayed'})).status,200);
+ assert.equal((await webhook({...failed,created:1002,id:'evt_same_second'})).status,200);
  assert.match(await manage(),/900 minor units/);
  assert.doesNotMatch(await manage(),/Payment failed/);
  const params={sub:sub.id};
@@ -69,5 +85,31 @@ try{
  assert.equal((await post('/webhook',payload,{'stripe-signature':signature})).status,200);
  assert.equal((await verify('b')).status,401);
  assert.doesNotMatch(await billing(),/agency · active/);
+ assert.equal((await webhook({...payment,id:'evt_late_checkout'})).status,200);
+ assert.equal((await claim()).status,409);
+ assert.doesNotMatch(await billing(),/agency · active/);
+ // Let cancellation overtake an in-flight checkout fetch.
+ checkout.id='cs_racing';checkout.status='open';
+ assert.equal((await post('/checkout','plan=solo',{cookie:session})).status,303);
+ checkout.status='complete';checkout.subscription='sub_racing';
+ const started=Promise.withResolvers(),finish=Promise.withResolvers();
+ const priorRetrieve=stripe.subscriptions.retrieve;
+ stripe.subscriptions.retrieve=async()=>{started.resolve();return finish.promise;};
+ const slow=webhook({...payment,id:'evt_racing'});
+ await started.promise;
+ try{
+   assert.equal((await post('/delete-account','password=fixturePassphrase!',{cookie:session})).status,409);
+   const deletion={type:'customer.subscription.deleted',id:'evt_racing_deleted',data:{object:{...sub,id:'sub_racing'}}};
+   assert.equal((await webhook(deletion)).status,200);
+ }finally{finish.resolve({...sub,id:'sub_racing'});}
+ assert.equal((await slow).status,200);
+ stripe.subscriptions.retrieve=priorRetrieve;
+ assert.doesNotMatch(await billing(),/agency · active|Pending checkout/);
+ checkout.id='cs_expire';checkout.status='open';
+ assert.equal((await post('/checkout','plan=solo',{cookie:session})).status,303);
+ stripe.checkout.sessions.expire=async()=>({...checkout,status:'expired'});
+ assert.equal((await account('/billing/abandon')).status,303);
+ assert.equal((await post('/delete-account','password=fixturePassphrase!',{cookie:session})).status,303);
+ console.log('PASS checkout reuse, pending deletion guard, delayed settlement, late webhook and abandoned checkout');
  console.log('PASS recovery, invoices, key rotation, payment replay, simulated checkout, one-time claim, three plans, capacity, release, portal, cancellation and signed webhook');
 }finally{app.close();}

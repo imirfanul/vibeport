@@ -1,5 +1,6 @@
+import {reviews} from './reviews.mjs';
 import {esc} from './pages.mjs';
-import {address,check,form,hash,hidden,input} from './accounts.mjs';
+import {address,check,form,hidden,input} from './accounts.mjs';
 const row=(a,b)=>'<div class="row"><div>'+a+'</div><div>'+b+'</div></div>';
 const panel=(title,contents)=>'<section class="panel"><h2>'+esc(title)+'</h2>'+contents+'</section>';
 const para=text=>'<p class="wrap">'+esc(text)+'</p>';
@@ -24,6 +25,7 @@ export function workspace({db,auth,origin}){
   const get=(sql,...args)=>db.prepare(sql).get(...args);
   const all=(sql,...args)=>db.prepare(sql).all(...args);
   const run=(sql,...args)=>db.prepare(sql).run(...args);
+  const review=reviews({db,auth,origin});
   function tickets(user,owner){
     const list=owner?all('SELECT * FROM tickets ORDER BY closed,id DESC LIMIT 100'):all('SELECT * FROM tickets WHERE uid=? ORDER BY id DESC LIMIT 50',user.id);
     const thread=t=>'<details><summary>#'+t.id+' · '+esc(t.title)+' · '+(t.closed?'Closed':'Open')+'</summary>'+
@@ -35,7 +37,7 @@ export function workspace({db,auth,origin}){
   return async ctx=>{
     const {url,page,user,owner,redirect,data,req}=ctx;
     const path=url.pathname;
-    if(!routes.includes(path))return false;
+    if(!routes.includes(path))return review.handle(ctx);
     if(!user)return redirect('/login');
     const staff=path==='/manage';
     check((staff||path==='/workspace')===(req.method==='GET'),405);
@@ -96,6 +98,7 @@ export function workspace({db,auth,origin}){
           const email=address(data.get('email'));
           check(!get('SELECT 1 FROM users WHERE email=? AND (id=? OR id IN (SELECT uid FROM members WHERE team=?))',email,team.owner,teamId),409);
           auth.limit('invite:'+uid,15);
+          run('DELETE FROM invites WHERE team=? AND email=? AND expires<=?',teamId,email,Date.now());
           run('INSERT INTO invites(team,email,role,expires) VALUES(?,?,?,?) ON CONFLICT(team,email) DO NOTHING',teamId,email,role,Date.now()+604800000);
           const invitation=get('SELECT * FROM invites WHERE team=? AND email=?',teamId,email);
           check(invitation.role===role&&invitation.expires>Date.now(),409);
@@ -131,12 +134,12 @@ export function workspace({db,auth,origin}){
     const projects=all('SELECT * FROM projects WHERE team=? ORDER BY id DESC',teamId);
     const sites=projects.map(p=>'<details><summary>'+esc(p.url)+'</summary>'+para(p.notes)+
       (edit?form('/instructions',tag+item('project',p.id)+field('notes','Shared instructions',3000,p.notes),'Save instructions'):'')+
-      (manage?form('/archive',tag+item('project',p.id),'Remove project','danger'):'')+'</details>').join('');
+      review.controls(p.id,manage)+(manage?form('/archive',tag+item('project',p.id),'Remove project','danger'):'')+'</details>').join('');
     const members=all('SELECT m.*,u.email FROM members m JOIN users u ON m.uid=u.id WHERE m.team=?',teamId);
     const people=members.map(m=>'<details><summary>'+esc(m.email)+' · '+m.role+'</summary>'+(own?form('/role',tag+item('uid',m.uid)+selector(m.role),'Change role')+form('/remove',tag+item('uid',m.uid),'Remove','danger'):'')+'</details>').join('');
     const pending=manage?all('SELECT email,role FROM invites WHERE team=?',teamId).map(i=>row(esc(i.email)+' · Invited',form('/withdraw',tag+item('email',i.email),'Withdraw','secondary'))).join(''):'';
     const history=all('SELECT a.*,u.email FROM activity a LEFT JOIN users u ON u.id=a.actor WHERE a.team=? ORDER BY a.id DESC LIMIT 20',teamId);
-    return page('Workspace','<span class="eyebrow">'+esc(user.email)+' · '+team.access+'</span><h1>'+esc(team.name)+'</h1>'+invites+
+    return page('Workspace','<span class="eyebrow">'+esc(user.email)+' · '+team.access+'</span><h1>'+esc(team.name)+'</h1>'+invites+review.inbox(uid)+
       '<div class="actions">'+teams.map(t=>'<a href="/workspace?team='+t.id+'">'+esc(t.name)+'</a>').join('')+'<a class="btn" href="/download">Download ZIP</a><a href="/billing">Licenses &amp; billing</a></div><div class="grid">'+
       panel('Site projects','<p>Shared instructions for your team. Adding a URL grants no remote access.</p>'+sites+
         (edit?'<details><summary>Add project</summary>'+form('/project',tag+input('url','HTTPS site address','url')+field('notes','Instructions',3000),'Save project')+'</details>':''))+

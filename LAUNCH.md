@@ -11,17 +11,21 @@ The first sales channel is VibePort's own website. WordPress still installs one 
 - [x] Handle private support tickets, replies and closure. Test owner restrictions and customer isolation.
 - [x] Simulate Checkout, three plans, invoice links, the Stripe billing portal, subscription deletion, replacement keys, site limits, paid invoices, duplicate notifications and delayed payment failures. Run `node service/tests.mjs`.
 - [ ] Confirm a supported merchant account and currency, approved pricing, billing intervals, taxes, regional availability and actual test credentials. Run the complete provider sandbox lifecycle including failed renewal, upgrade, downgrade, discount, cancellation, refund, invoice, lost browser session and recovery.
-- [ ] Connect verified HTTPS hosting, persistent storage, encrypted backups, restore drills, monitoring, mail provider and sender domain. Test actual email verification, invitation and recovery delivery. Review link handling, retention, rate limits and account removal.
+- [x] Provide hosted client reviews for verified accounts. Verify checksum matching, comments, approve and request-changes decisions, access revocation and project isolation.
+- [x] Implement database readiness and online encrypted SQLite backup. Restore to a separate local instance and verify stale session rejection, recovered project data, damage detection and overwrite prevention.
+- [ ] Connect verified HTTPS hosting, persistent storage, scheduled off-site backups, production restore drills, monitoring, mail provider and sender domain. Test actual email verification, invitation and recovery delivery. Review link handling, retention, rate limits and account removal.
 - [ ] Finalize reviewed terms, privacy, refund and support policies, usage and invoice reporting, refund operations, plan administration, release publishing and customer notifications.
-- [ ] Establish live site connections with scoped credentials, health summaries and per-site grant revocation. A URL and project notes do not constitute a connection. Add delegated project-level access, hosted client approvals, live annotations, white-label reports, usage statistics and AI settings. Validate tenant isolation.
+- [ ] Establish live site connections with scoped credentials, health summaries and per-site grant revocation. A URL and project notes do not constitute a connection. Add delegated project-level access, live page annotations, white-label reports, usage statistics and AI settings. Validate tenant isolation.
 - [ ] Test automatic WordPress updates from the release channel, backup and failed-update recovery. Validate multisite network activation before advertising it.
 
 ## Sentinel and deployment
 
 - [x] Verify classic cart, Cart and Checkout blocks, the matching variation in the Store API, Contact Form 7, WPForms Lite, selected internal navigation links, WordPress search and uncaught JavaScript errors during new journeys. See `runtime/sentinel-store-fixture.php` and `service/flows.mjs`.
 - [x] Opt in to hourly, twice-daily or daily suites. Verify nonce checks, overlapping manual runs, failure, recovery and disabling the schedule. Browser reports still expire.
-- [ ] Exercise coupons, calculated shipping and tax, a gateway sandbox, disposable order creation, cleanup, failed payments and fulfillment without contacting real customers.
-- [ ] Test Gravity Forms, Fluent Forms, conditional form rules, WordPress registration, login, password reset, test inbox delivery and comprehensive broken-link coverage.
+- [x] Exercise disposable orders, coupon and duplicate rejection, calculated shipping and tax, bank transfer, simulated failed payment and retry, completion and cleanup. See [order checks](DEVELOPMENT.md#account-and-order-checks).
+- [x] Test WordPress subscriber registration, password setup, login, password reset and replacement login with a local test inbox in Chromium.
+- [ ] Test a gateway sandbox, asynchronous payment failures, refunds and actual fulfillment integrations without contacting customers.
+- [ ] Test Gravity Forms, Fluent Forms, conditional form rules, external test inbox delivery and comprehensive broken-link coverage.
 - [ ] Extend PHP analysis to wrappers, aliases, dynamic calls, namespaced classes, object callbacks, closures, deeper dependency graphs and history-based selection. Cover JavaScript and builder database references, affected page discovery and a navigable graph. Measure false positives on representative sites.
 - [ ] Add request and plugin profiling, memory, slow queries, AJAX, authorized REST, cron failures, broader metadata, PHP warnings and conflict analysis. Verify redaction, overhead and bounded retention.
 - [ ] Verify remote staging provisioning, isolated CI, staging sync, selective database migration, pre-release backups, deployment, health checks, automatic and manual rollback, notifications and interrupted-job recovery. Practice failure and restore on an isolated host.

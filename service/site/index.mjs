@@ -20,7 +20,7 @@ export function website(config){
   const run=(q,...args)=>db.prepare(q).run(...args);
   const all=(q,...args)=>db.prepare(q).all(...args);
   const ownerMail=env.OWNER_EMAIL?.trim().toLowerCase();
-  const billing=['/billing','/key','/link','/devices/remove','/billing/open','/invoices'];
+  const billing=['/billing','/key','/link','/devices/remove','/billing/open','/invoices','/billing/abandon'];
   function attach(sub,uid){
     run('INSERT OR IGNORE INTO subscriptions(sub,uid) VALUES(?,?)',sub,uid);
     check(get('SELECT uid FROM subscriptions WHERE sub=?',sub)?.uid===uid,409);
@@ -42,8 +42,20 @@ export function website(config){
       return redirect('/billing');
     }
     const list=all('SELECT l.sub,l.customer FROM licenses l JOIN subscriptions s ON s.sub=l.sub WHERE s.uid=?',user.id);
+    const pending=get('SELECT * FROM checkouts WHERE uid=?',user.id);
+    if(path==='/billing/abandon'){
+      check(pending?.sid,409);
+      let state=await stripe.checkout.sessions.retrieve(pending.sid);
+      if(state.status==='open')state=await stripe.checkout.sessions.expire(pending.sid);
+      check(state.status==='expired'&&state.id===pending.sid,409);
+      run('DELETE FROM checkouts WHERE uid=? AND sid=?',user.id,pending.sid);
+      return redirect('/billing');
+    }
     if(path==='/billing'){
       let html='<h1>Subscriptions</h1><p>Open the billing portal for plan changes, payment details or cancellation.</p>';
+      if(pending)html+='<section class="panel"><h2>Pending checkout · '+esc(pending.plan)+'</h2><p>If payment was submitted, wait for confirmation. You can replace your key once the subscription is active.</p>'+
+        form('/checkout',hidden('plan',pending.plan),'Resume checkout')+
+        (pending.sid?form('/billing/abandon','','Close unpaid checkout','secondary'):'')+'</section>';
       for(const {sub,customer} of list){
         const current=await stripe.subscriptions.retrieve(sub);
         check(current.customer===customer,403);

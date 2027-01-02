@@ -17,7 +17,7 @@ Turn a brief into a page draft, adjust a heading on mobile or build an interacti
 
 ## Self-hosted VibePort website
 
-The [website and account service](service/README.md) runs separately from the single WordPress plugin. It includes the public site, verified accounts, project notes, role-based teams, invitations, private support, subscription management and a checksum-verified ZIP download. Billing is disabled by default. See the [launch checklist](LAUNCH.md) for remaining verification and product scope.
+The [website and account service](service/README.md) runs separately from the single WordPress plugin. It includes the public site, verified accounts, project notes, client release reviews, role-based teams, invitations, private support, subscription management and a checksum-verified ZIP download. Billing is disabled by default. See the [launch checklist](LAUNCH.md) for remaining verification and product scope.
 
 ## Choose where to start
 

@@ -173,3 +173,13 @@ The fixture makes this disposable store visible to guest requests on loopback. I
 Use the four commands in [Automated checks](vibeport/guide/SENTINEL.md#automated-checks-in-test-studio), adjusting the port. Import each JSON file into the matching Test Studio assertion and run the suite. Verify the cart contains the selected variation and that the store has no submitted orders. Check that an invalid form fails and that the results contain no submitted field values.
 
 Run the 0.11.0 ZIP through `runtime/tests.mjs` with `VP_ZIP=../dist/VibePort-0.11.0.zip`. Repeat the upgrade, production guard, integration, diagnostics, runtime, changes and validation suites with PHP 8.1 and 8.3. The upgrade begins with 0.10.0. Use the two-site review procedure above for native verification. The site tests run independently following the [service instructions](service/README.md).
+
+### Account and order checks
+
+Prepare another empty, single-site WordPress installation in the same isolated local environment, with VibePort and WooCommerce as the only active plugins. Disable real network and mail delivery. Use the constants above, empty standard tax rates, no products or orders, registration off and the subscriber default role. The home URL must use HTTP on 127.0.0.1 with an explicit port. Use a real, writable wp-content/mu-plugins directory. Run the web server and WP-CLI as the same user. Keep the temp directory private and outside the web root. Install the service dependencies and Chromium, then run from the repository root.
+
+    export VPS_DISPOSABLE_TEST=1 VPS_WP_ROOT=/absolute/disposable-site
+    wp --path="$VPS_WP_ROOT" --user=admin eval-file "$PWD/runtime/sentinel-order-test.php"
+    node service/sentinel-account-test.mjs
+
+The order test uses a synthetic tax rate, flat shipping, a coupon, the built-in bank transfer gateway and simulated payment status changes. The browser account test creates a temporary must-use plugin to enable registration for the test browser and capture only the synthetic subscriber's password links. Keep all server logs private. These checks do not contact an external mail provider or settle payments. Destroy the entire temporary site, database and logs after the run even if a process exits unexpectedly.
