@@ -1,3 +1,4 @@
+import {siteHealth} from './health.mjs';
 import {readFileSync} from 'node:fs';
 import {randomBytes} from 'node:crypto';
 import {layout,publicPages,esc} from './pages.mjs';
@@ -5,7 +6,7 @@ import {accounts,form,hidden,input,hash,check} from './accounts.mjs';
 import {workspace} from './workspace.mjs';
 const css=readFileSync(new URL('./style.css',import.meta.url));
 const dist=new URL('../../dist/',import.meta.url);
-const version='0.11.0';
+const version='0.12.0';
 const filename='VibePort-'+version+'.zip';
 const archive=readFileSync(new URL(filename,dist));
 const digest=hash(archive);
@@ -14,7 +15,8 @@ check(readFileSync(new URL('SHA256SUMS',dist),'utf8').split('\n').includes(diges
 export function website(config){
   const {db,env,origin,stripe,tier,paid}=config;
   const auth=accounts(config);
-  const teams=workspace({...config,auth});
+  const health=siteHealth(db);
+  const teams=workspace({...config,auth,health});
   const pages=publicPages(version,paid);
   const get=(q,...args)=>db.prepare(q).get(...args);
   const run=(q,...args)=>db.prepare(q).run(...args);
@@ -119,5 +121,5 @@ export function website(config){
     if(await teams(ctx)!==false)return;
     return page('Page not found','<h1>Page not found</h1><a href="/">Home</a>',404);
   }
-  return {handle,identify:auth.identify,attach,remove};
+  return {handle,identify:auth.identify,attach,remove,health};
 }

@@ -3,6 +3,7 @@ defined('WP_UNINSTALL_PLUGIN') || exit;
 global $wpdb;
 if (!is_multisite()) remove_role('vbp1_reviewer');
 wp_clear_scheduled_hook('vbp1_cleanup');
+wp_clear_scheduled_hook('vbp1_workspace_health');
 wp_clear_scheduled_hook('vbp1_sentinel_schedule');
 wp_clear_scheduled_hook('vbp1_sentinel_resume');
 foreach(['vbp1_','_transient_vbp1_','_transient_timeout_vbp1_'] as $prefix){

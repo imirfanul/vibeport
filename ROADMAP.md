@@ -13,6 +13,11 @@ VibePort is **one WordPress plugin**. This roadmap describes Sentinel modules in
 | AI/MCP intelligence | Initial implementation complete | Local findings, per-client MCP summary and optional OpenAI explanations. Broader AI quality evaluation remains |
 | Commercial hardening | Started | Broader MySQL/MariaDB matrix, licensed ACF Pro, shared-host browser QA, security review, pricing and marketplace submission |
 
+## 0.12.0 implementation progress
+
+- Pair a WordPress installation and its website project using administrator consent, a ten-minute code and a 90-day reporting grant.
+- Display version and test summaries with stale indicators. Revoke in the workspace or disconnect in the plugin. Hosted proxy and real cron verification remain open.
+
 ## 0.11.0 implementation progress
 
 - Test simple and variable products in the WooCommerce Cart and Checkout blocks. Check the selected variation through the Store API.
@@ -68,4 +73,4 @@ VibePort is **one WordPress plugin**. This roadmap describes Sentinel modules in
 
 ## Release status
 
-0.11.0 remains a development preview for disposable or authorized staging sites. Marketplace validation remains pending.
+0.12.0 remains a development preview for disposable or authorized staging sites. Marketplace validation remains pending.

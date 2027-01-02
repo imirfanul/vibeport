@@ -54,6 +54,7 @@ function post_action($a){
     check_admin_referer('vbp_'.$op,'vbp_nonce');
     $result=[];
     switch($op){
+        case 'site_health':return WorkspaceHealth::admin($a);
         case 'subscription':
             $mode=str($a,'mode',10);ensure(in_array($mode,['refresh','release'],true));
             $plan=subscription_status($mode);return ['success'=>'Subscription status · '.$plan['plan']];

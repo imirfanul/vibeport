@@ -28,6 +28,14 @@ For the first reporting upgrade, drain all older service instances before accept
 
 Daily license counts begin after this update. The dashboard identifies the first recorded check day. Missing dates do not prove zero activity during outages or earlier versions. Each successful server verification adds one check to its current plan. Assigning a new site slot also increments the assignment count. Released and reassigned slots count again. The counters contain no site addresses or customer identifiers. Cached WordPress checks do not contact the service. These counts do not measure unique sites. Keep invoice exports private.
 
+## Connect WordPress site health
+
+Start with the [WordPress configuration and consent steps](../vibeport/guide/START-HERE.md#pair-a-site-for-health-reporting). Allow the three POST endpoints under /api/health/ through your HTTPS proxy, forward Authorization privately and never log headers, request bodies or pairing responses. Pairing is initiated by a workspace owner. Match the project URL to the canonical HTTPS WordPress home, including any installation path. Paste the one-time code only on the intended installation. A code authorizes a reporting client for the specified project. It does not independently prove domain ownership.
+
+The service accepts only a small version and status summary. It makes no requests to the URL. Team members see the last reported data, while external project guests and reviewers do not. A fresh receipt does not mean the site is publicly reachable or that the last suite ran recently. WP-Cron needs incoming traffic or a host scheduler. The summary is overwritten on every report. Revoking or removing a project clears the grant and summary. Restoring an encrypted backup requires re-pairing.
+
+Run `node health-test.mjs` for service permission, expiry and revocation tests. To exercise WordPress too, use the disposable guide in DEVELOPMENT.md.
+
 ## Project access
 
 Owners and managers can open **Project access** on a saved site and enter the verified account email of a person outside the workspace. Choosing **Share project** gives immediate access. The recipient can find the site under **Projects shared with you** at sign-in. No invitation email is sent.

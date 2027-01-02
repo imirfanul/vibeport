@@ -172,6 +172,8 @@ export function licensing(env=process.env,stripe,sendMail){
       const rate=requests.get(address);
       if(!rate||rate.minute!==now)requests.set(address,{minute:now,count:0});
       guard(++requests.get(address).count<180,429);
+      const health=route.match(/^POST \/api\/health\/(pair|disconnect|publish)$/);
+      if(health)return json(200,siteApp.health.api(health[1],req,raw));
       if(!['POST /api/verify','POST /api/release','POST /portal','POST /checkout'].includes(route))
         return await siteApp.handle({req,res,url,html,redirect,raw});
       guard(paid,404);

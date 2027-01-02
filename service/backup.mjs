@@ -22,7 +22,9 @@ function inspect(file,reset=false){
       requireState(db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?").get(name),'Unexpected database schema.');
     }
     if(reset){
-      db.exec('PRAGMA journal_mode=DELETE; BEGIN IMMEDIATE; DELETE FROM sessions; DELETE FROM confirmations; DELETE FROM invites; COMMIT;');
+      db.exec('PRAGMA journal_mode=DELETE; BEGIN IMMEDIATE; DELETE FROM sessions; DELETE FROM confirmations; DELETE FROM invites;');
+      if(db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='health_grants'").get())db.exec('DELETE FROM health_grants');
+      db.exec('COMMIT');
     }
   }finally{db.close();}
 }

@@ -12,7 +12,7 @@ const roles=['viewer','editor','manager'];
 const selector=(role,own=true)=>'<label>Role<select name="role">'+roles.filter(r=>own||r!=='manager').map(r=>'<option '+(role===r?'selected':'')+'>'+r+'</option>').join('')+'</select></label>';
 const date=at=>new Date(at).toISOString().slice(0,10);
 const routes=['/branding','/project-grant','/project-revoke','/project-role','/shared-edit','/shared-leave','/workspace','/manage','/team','/rename','/invite','/accept','/withdraw','/role','/remove','/project','/instructions','/archive','/ticket','/reply','/close'];
-export function workspace({db,auth,origin}){
+export function workspace({db,auth,origin,health}){
   db.exec(`
     CREATE TABLE IF NOT EXISTS payments(invoice TEXT PRIMARY KEY,amount INTEGER NOT NULL,currency TEXT NOT NULL,received INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS subscription_health(sub TEXT PRIMARY KEY,status TEXT NOT NULL,at INTEGER NOT NULL);
@@ -41,6 +41,7 @@ export function workspace({db,auth,origin}){
   return async ctx=>{
     const {url,page,user,owner,redirect,data,req}=ctx;
     const path=url.pathname;
+    if(path==='/health/start'||path==='/health/revoke')return health.manage(ctx,origin);
     if(path==='/manage/reports')return report(ctx);
     if(!routes.includes(path))return review.handle(ctx);
     if(!user)return redirect('/login');
@@ -149,7 +150,7 @@ export function workspace({db,auth,origin}){
     const projects=all('SELECT * FROM projects WHERE team=? ORDER BY id DESC',teamId);
     const sites=projects.map(p=>'<details><summary>'+esc(p.url)+'</summary>'+para(p.notes)+
       (edit?form('/instructions',tag+item('project',p.id)+field('notes','Shared instructions',3000,p.notes),'Save instructions'):'')+
-      (manage?access.controls(p):'')+review.controls(p.id,manage)+(manage?form('/archive',tag+item('project',p.id),'Remove project','danger'):'')+'</details>').join('');
+      health.panel(p.id,own)+(manage?access.controls(p):'')+review.controls(p.id,manage)+(manage?form('/archive',tag+item('project',p.id),'Remove project','danger'):'')+'</details>').join('');
     const members=all('SELECT m.*,u.email FROM members m JOIN users u ON m.uid=u.id WHERE m.team=?',teamId);
     const people=members.map(m=>'<details><summary>'+esc(m.email)+' · '+m.role+'</summary>'+(own?form('/role',tag+item('uid',m.uid)+selector(m.role),'Change role')+form('/remove',tag+item('uid',m.uid),'Remove','danger'):'')+'</details>').join('');
     const pending=manage?all('SELECT email,role FROM invites WHERE team=?',teamId).map(i=>row(esc(i.email)+' · Invited',form('/withdraw',tag+item('email',i.email),'Withdraw','secondary'))).join(''):'';

@@ -1,11 +1,11 @@
-# VibePort 0.11.0 development preview
+# VibePort 0.12.0 development preview
 
 **Independent WordPress beta for staging.** VibePort runs inside your own site. WPVibe and Respira accounts are unnecessary. The plugin works on its own with no Node, Composer, payment server or AI key. A connected assistant or an API account supplies AI generation. Full feature parity and production readiness remain open.
 
 ## Install on a staging site
 
 1. Start with a restorable copy of one WordPress site. Use WordPress 6.5 or later, PHP 8.1 or later, an administrator account and HTTPS.
-2. Go to **WordPress Admin → Plugins → Add Plugin → Upload Plugin**. Choose **VibePort-0.11.0.zip**. Install and activate it on that site. If updating an earlier VibePort version, back up, finish pending reviews and use WordPress’s plugin replacement flow. Keep the toolkit outside the web root. Network activation is unsupported.
+2. Go to **WordPress Admin → Plugins → Add Plugin → Upload Plugin**. Choose **VibePort-0.12.0.zip**. Install and activate it on that site. If updating an earlier VibePort version, back up, finish pending reviews and use WordPress’s plugin replacement flow. Keep the toolkit outside the web root. Network activation is unsupported.
 3. Open **VibePort → Overview → Try a sample draft**. This creates a pending local review, without sending a request to an AI service.
 4. In **Reviews**, inspect the text and markup. Choose **Create draft** and open the result. Publishing is a separate action for this sample.
 5. Return to its review and select **Move draft to Trash**. This needs an unchanged draft, enabled Trash and no conflicting editor lock.
@@ -131,3 +131,14 @@ See the feature matrix for tested scope and missing functionality. This is an in
 Open the **Sentinel** tab in this same VibePort workspace to scan PHP references and analyze the possible impact of changing a field, option or hook. See [Sentinel module](SENTINEL.md). No second plugin or AI service is required.
 
 The Sentinel tab now also contains **Runtime Monitor**, **Test Studio**, and **Release Gate**. Runtime/test execution requires an explicitly configured local, development or staging WordPress environment. See the [Sentinel guide](SENTINEL.md).
+
+## Pair a site for health reporting
+
+1. On your own VibePort website, create a project with the exact WordPress home address using HTTPS. As the workspace owner, open **Site health** and choose **Create pairing code**.
+2. Configure the trusted workspace origin in wp-config.php, for example `define('VIBEPORT_WORKSPACE_URL', 'https://workspace.example.org');`. Use the origin only, with no path, query, port override or credentials. PHP sodium is required.
+3. As a WordPress administrator on HTTPS, open **VibePort → Connections → Site health**. Check the address and destination, paste the single-use code within ten minutes, confirm the data shown and pair. Never send the code through chat or email.
+4. The plugin sends a limited summary immediately and hourly through WP-Cron. Use **Send now** for a fresh report. The service labels a report stale after two hours. A fresh report only proves delivery. The last completed suite may be older. No test output, content, logs or admin credentials are sent.
+5. The workspace stores a token digest. The plugin encrypts its reporting credential with a key derived from the WordPress authentication salt. The grant expires in 90 days. Pausing VibePort or removing administrator permissions stops reports. After a URL or salt change, revoke and pair again. Disconnect before cloning the database.
+6. Use **Disconnect** in WordPress or **Revoke site health** in the owner workspace. A disconnected WordPress site drops its credential even if the service is down. In that case remove the grant on the website too. Revoking on the website rejects future updates and clears the saved summary. The plugin removes a rejected credential on its next attempt.
+
+The credential can only publish the summary or disconnect its project. It cannot fetch data, edit the site, deploy code or grant MCP access.

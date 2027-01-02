@@ -1,6 +1,6 @@
 # VibePort coverage and gaps
 
-## 0.11.0 development preview
+## 0.12.0 development preview
 
 - Test WooCommerce block checkout for simple and variable products on a disposable site.
 - Check WPForms inline confirmation, local navigation destinations, page search and uncaught browser exceptions.

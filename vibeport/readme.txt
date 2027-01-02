@@ -1,7 +1,7 @@
 === VibePort — AI Workspace ===
 Requires at least: 6.5
 Requires PHP: 8.1
-Stable tag: 0.11.0
+Stable tag: 0.12.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -13,11 +13,13 @@ An independent beta for staging. Use the local workspace, a compatible MCP assis
 
 == Installation ==
 
-1. Upload VibePort-0.11.0.zip on an isolated staging site. Activate it as an administrator. Use a single site with HTTPS.
+1. Upload VibePort-0.12.0.zip on an isolated staging site. Activate it as an administrator. Use a single site with HTTPS.
 2. Open VibePort in the admin menu and select Try a sample draft.
 3. Read guide/START-HERE.md, guide/FEATURES.md, guide/TOOLS.md and guide/SENTINEL.md. Start with the minimum permissions you need.
 
 == External services ==
+
+Optional site health reporting sends the HTTPS home address, WordPress, PHP and VibePort versions, environment type, saved test count and latest completed suite outcome to the configured VibePort workspace. See guide/START-HERE.md for consent, credential storage, disconnect and expiration.
 
 The sample draft, calculator and manual brief editor work locally. Copying a brief to a chat provider shares that text with the provider. A connected assistant receives the output of the tools it calls within its permissions. Guest links expose the snapshot and any associated discussion to anyone who has the link.
 
@@ -37,6 +39,9 @@ Sentinel is local to the existing VibePort admin workspace. It indexes supported
 Runtime Monitor is disabled by default and can observe selected hooks and option/post-meta write events for the initiating administrator on local, development or staging sites. Regression Studio runs local assertions in batches; the release gate evaluates evidence and never deploys. The optional metadata manifest can compare two authorized source snapshots without modifying either site.
 
 == Changelog ==
+
+= 0.12.0 development preview =
+* Pair a site with your own VibePort website for opt-in, outbound hourly health summaries and per-site revocation.
 
 = 0.11.0 development preview =
 * Test WooCommerce blocks, variations, WPForms and navigation on disposable sites. Schedule suites in Test Studio.

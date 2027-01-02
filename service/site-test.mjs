@@ -157,7 +157,7 @@ try{
   assert.equal((await submit('/delete-account',{password},guest)).status,303);
   assert.equal((await get('/workspace',guest)).status,303);
   const file=await get('/download');
-  assert.deepEqual(Buffer.from(await file.arrayBuffer()),readFileSync(new URL('../dist/VibePort-0.11.0.zip',import.meta.url)));
+  assert.deepEqual(Buffer.from(await file.arrayBuffer()),readFileSync(new URL('../dist/VibePort-0.12.0.zip',import.meta.url)));
   console.log('PASS verification, password reset, sessions, team isolation, roles, support, account deletion, ZIP parity');
   browser=await chromium.launch({executablePath:process.env.VP_CHROMIUM||undefined});
   const page=await browser.newPage({});
